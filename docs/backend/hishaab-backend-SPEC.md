@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V7) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V8) |
 
 ### 2.5 Global Definition of Done
 
@@ -161,7 +161,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-015 | Processing orchestrator | 012–014 | DONE |
 | 2 Email (optional) | SPEC-020 | Optional Gmail connection & mail fetcher | 015, 031, 033 | **DEFERRED** (skipped for now by Ayan, 2026-11-18; optional, nothing depends on it) |
 | 3 Match & review | SPEC-030 | Accounts & merchants | 015 | DONE (transaction repoint on merges is proven in SPEC-031, AC-031-11) |
-| | SPEC-031 | Matcher & transactions | 030 | TODO |
+| | SPEC-031 | Matcher & transactions | 030 | DONE (R-031-5 merge and the `EMAIL_ONLY` ADD/LINK/IGNORE answers land with SPEC-033) |
 | | SPEC-032 | Special kinds | 031 | TODO |
 | | SPEC-033 | Review queue | 031 | TODO |
 | | SPEC-034 | Overrides & rebuild | 031, 033 | TODO |
@@ -722,7 +722,7 @@ public interface MailConnectionService {
 
 **Depends on:** 030
 
-**Data** — `V7__transactions.sql`: `transaction`, `transaction_evidence` (HLD §4.7) plus:
+**Data** — built as `V8__transactions.sql`: `transaction` (+ `channel`, needed for strong window matches), `transaction_evidence` (+ `source`, for the same-source rule) (HLD §4.7) plus:
 ```sql
 CREATE UNIQUE INDEX ux_txn_ref_dir ON transaction(ref_no, direction)
   WHERE ref_no IS NOT NULL AND status <> 'HIDDEN';
@@ -738,9 +738,12 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
    - 1 candidate and channels equal (or one unknown) → attach, `match_method=WINDOW`.
    - otherwise → **SMS record:** new transaction `status=PENDING` + review `AMBIGUOUS_MATCH` listing candidates; **email record:** no transaction, review `AMBIGUOUS_MATCH` on the record listing candidates.
 - R-031-4 A new transaction copies fields from its first record; later evidence fills **only null** fields (e.g. an email bringing the ref no.), never overwrites.
-- R-031-5 When later evidence adds a `refNo` that makes another `PENDING` transaction's open `AMBIGUOUS_MATCH` resolvable, that review item is `AUTO_CLOSED` and the pair is merged.
+- R-031-5 When later evidence adds a `refNo` that makes another `PENDING` transaction's open `AMBIGUOUS_MATCH` resolvable, that review item is `AUTO_CLOSED` and the pair is merged. *(Built with SPEC-033's merge machinery. Until then a ref is never copied onto a transaction when another visible transaction already holds it; the conflict is logged.)*
 - R-031-6 New transactions start `kind=SPEND` for `DR`, `INCOME` for `CR`; SPEC-032 may change it. Publish `TransactionCreated` / `TransactionUpdated`.
-- R-031-7 Whole match step for one record runs in one DB transaction; unique-index violation → retry once as a ref match.
+- R-031-7 Whole match step for one record runs in one DB transaction — the same per-message transaction as classify/parse, under the processing lock (SPEC-015), so matching is serialized and no retry is needed; the unique indexes are the backstop (a violation marks the message `ERROR`, reprocessable).
+- R-031-12 Same `(refNo, direction)` but a **different amount** → no attach and no new transaction; review `AMBIGUOUS_MATCH` on the record (reason `REF_AMOUNT_MISMATCH`) (H-9).
+- R-031-13 An email record only *looks up* its account; it never auto-creates one (R-031-9 "creates nothing"). Candidate transactions with a different non-null ref are never window matches.
+- R-031-14 Reprocessing (R-015-7) first removes the message's evidence; a transaction left with no evidence is deleted with its open review items. Reprocess-all deletes all transactions and evidence. Answered review items survive (`transaction_id` set to null).
 - R-031-9 **An email never creates a transaction** (HLD D-27). An email record that matches no transaction by ref (R-031-1) or window (R-031-3) opens review `EMAIL_ONLY` (dedup key `EMAIL_ONLY:<parsedRecordId>`) and stays unlinked. Answers: `ADD` → one `CONFIRMED` transaction with the email as evidence (`match_method=MANUAL`, stored as a `user_override` so rebuilds keep it); `LINK` → attach to the chosen transaction; `IGNORE`.
 - R-031-10 Whenever an SMS creates or changes a transaction, open `EMAIL_ONLY` items whose record now matches it (ref, or window rules) are attached and `AUTO_CLOSED`. So an email that arrives before its SMS ends up as evidence, not a duplicate.
 - R-031-11 Listens to `AccountMerged` / `MerchantMerged` (SPEC-030) synchronously and repoints `transaction.account_id` / `merchant_id` in the same transaction.
@@ -760,9 +763,10 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - AC-031-11 Merging account A into B (or merchant A into B) moves A's transactions to B; totals per account/merchant add up before and after (completes AC-030-3 / AC-030-5).
 
 **Tasks**
-- [ ] Migration
-- [ ] Matcher service (pure decision function + persistence wrapper)
-- [ ] Scenario tests AC-031-1..7
+- [x] Migration
+- [x] Matcher service (pure decision function + persistence wrapper)
+- [x] Scenario tests AC-031-1..11 (`MatcherIT`) + decision tests (`MatchDeciderTest`)
+- [ ] AC-031-8 `ADD` answer and R-031-5 merge → SPEC-033
 
 ---
 
@@ -827,6 +831,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - `POST /api/v1/review/{id}/reopen`.
 
 **Rules**
+- R-033-0 Also owns, from SPEC-031: the `EMAIL_ONLY` answers (`ADD` / `LINK` / `IGNORE`, R-031-9, rest of AC-031-8) and the auto-merge of R-031-5.
 - R-033-1 Resolving applies the change **and** writes a `user_override` (SPEC-034) so it survives rebuilds.
 - R-033-2 Resolution validated against the type's allowed shapes; invalid → 400.
 - R-033-3 Resolving a `PENDING` transaction's last open item sets it `CONFIRMED`.
@@ -1564,6 +1569,10 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-18 | 030 | Merges publish `AccountMerged` / `MerchantMerged` before deleting the old row; later specs repoint in the same transaction. No `user_override` needed: accounts, aliases and merchants are not derived data | Transactions don't exist yet; keeps modules decoupled | Claude |
 | 2026-11-18 | 030 | Merchant normalisation: uppercase; non-alphanumerics (except `&`) → space; digit runs ≥ 4 dropped; leading titles (MR, MRS, DR, SHRI…) and trailing company/city suffixes (LTD, PVT, INDIA, BLR, MUMBAI…) dropped while > 1 word remains. UPI IDs keep their lowercased address as key. PERSON guess = 2–3 plain words with no business word, or a phone/name-like UPI ID; anything else MERCHANT. Merchant API added so a wrong guess can be fixed | R-030-2/3 made concrete; heuristics are only first guesses | Claude |
 | 2026-11-18 | 030 | Auto-created nicknames: `Axis ••1234` / `SBI ••1234`, cards `Axis card ••1234`; merging requires same bank and type | Readable defaults; merging a card into savings would corrupt balance checks | Claude |
+| 2026-11-18 | 031 | Matching runs as a **synchronous** listener on `RecordParsed`, inside the per-message processing transaction and under the processing lock → serialized; no "retry once" needed. Merges and reprocessing also reach `match` through synchronous events (`AccountMerged`, `MerchantMerged`, `ReprocessingRequested`), so ingest never depends on match | One message = one atomic step; no races on ref/window decisions | Claude |
+| 2026-11-18 | 031 | Same ref + direction but different amount → `AMBIGUOUS_MATCH` review on the record, never an automatic attach | H-9; a ref reused with another amount is suspicious | Claude |
+| 2026-11-18 | 031 | Email records look up accounts without creating them; candidates with a conflicting ref are excluded from window matches; `OTHER` channel counts as "unknown" when checking channel compatibility and when filling empty fields | Makes R-031-9 "an email creates nothing" literal | Claude |
+| 2026-11-18 | 031 | R-031-5 (auto-merge of PENDING pairs) and the `EMAIL_ONLY` answers moved to SPEC-033. Until then a ref is not copied onto a transaction when another visible one holds it | A PENDING pair can only arise after an `EMAIL_ONLY` "ADD" answer, which is SPEC-033 | Claude |
 | | | | | |
 
 ---

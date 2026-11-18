@@ -3,10 +3,17 @@ package in.moonman.hishaab.parse.internal;
 import in.moonman.hishaab.parse.ParsedFields;
 import in.moonman.hishaab.parse.ParsedMessage;
 import in.moonman.hishaab.parse.ParsedRecords;
+import in.moonman.hishaab.parse.ParsedMessage.AccountType;
+import in.moonman.hishaab.parse.ParsedMessage.Bank;
+import in.moonman.hishaab.parse.ParsedMessage.RecordType;
+import in.moonman.hishaab.shared.Channel;
+import in.moonman.hishaab.shared.Direction;
 import in.moonman.hishaab.shared.Ids;
+import in.moonman.hishaab.shared.Source;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -48,5 +55,34 @@ class JdbcParsedRecords implements ParsedRecords {
     @Transactional
     public int deleteAll() {
         return jdbc.update("DELETE FROM parsed_record");
+    }
+
+    /** Joins the message's source (read-only) and the template's bank/account type. */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<StoredRecord> find(UUID parsedRecordId) {
+        return jdbc.query("""
+                        SELECT p.*, r.source, t.bank, t.account_type
+                        FROM parsed_record p
+                        JOIN raw_message r ON r.id = p.raw_message_id
+                        LEFT JOIN parse_template t ON t.id = p.template_id AND t.version = p.template_version
+                        WHERE p.id = ?""",
+                (rs, n) -> new StoredRecord(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("raw_message_id"),
+                        Source.valueOf(rs.getString("source")),
+                        RecordType.valueOf(rs.getString("record_type")),
+                        rs.getString("bank") == null ? null : Bank.valueOf(rs.getString("bank")),
+                        rs.getString("account_type") == null ? null : AccountType.valueOf(rs.getString("account_type")),
+                        new ParsedFields(
+                                rs.getLong("amount_paise"),
+                                Direction.valueOf(rs.getString("direction")),
+                                rs.getString("account_last4"),
+                                Channel.valueOf(rs.getString("channel")),
+                                rs.getString("counterparty_raw"),
+                                rs.getString("ref_no"),
+                                rs.getObject("txn_time", OffsetDateTime.class).toInstant(),
+                                rs.getObject("balance_after_paise", Long.class))),
+                parsedRecordId).stream().findFirst();
     }
 }

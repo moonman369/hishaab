@@ -1,5 +1,6 @@
 package in.moonman.hishaab.review;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -23,9 +24,25 @@ public interface ReviewService {
     /** Deletes every still-{@code OPEN} item tied to a raw message (used by reprocess-all). */
     int deleteOpenForAllRawMessages();
 
+    /** Deletes still-{@code OPEN} items about this transaction (it is being removed as derived data). */
+    int deleteOpenForTransaction(UUID transactionId);
+
+    /** Deletes every still-{@code OPEN} item tied to a transaction (used by reprocess-all). */
+    int deleteOpenForAllTransactions();
+
+    /** Marks an open item {@code AUTO_CLOSED} because later data settled it. @return true if it was open */
+    boolean autoClose(String dedupKey);
+
+    /** Open items of one type, oldest first. */
+    List<OpenItem> findOpen(ReviewType type);
+
     enum ReviewType {
         AMBIGUOUS_MATCH, UNPARSED, LOW_CONFIDENCE, UNKNOWN_CATEGORY, UNKNOWN_KIND, BALANCE_GAP, ORPHAN_OVERRIDE,
-        INSTALMENT_AMBIGUOUS, SIP_SCHEDULE_SUGGESTION
+        INSTALMENT_AMBIGUOUS, SIP_SCHEDULE_SUGGESTION, EMAIL_ONLY, BALANCE_STALE
+    }
+
+    record OpenItem(UUID id, ReviewType type, String dedupKey, Map<String, Object> payload, String rawMessageId,
+                    UUID transactionId) {
     }
 
     enum ReviewStatus { OPEN, RESOLVED, DISMISSED, AUTO_CLOSED }

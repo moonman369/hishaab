@@ -2,6 +2,9 @@ package in.moonman.hishaab.review.internal;
 
 import in.moonman.hishaab.review.ReviewService;
 import in.moonman.hishaab.shared.Ids;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,5 +50,42 @@ class JdbcReviewService implements ReviewService {
     @Transactional
     public int deleteOpenForAllRawMessages() {
         return jdbc.update("DELETE FROM review_item WHERE status = 'OPEN' AND raw_message_id IS NOT NULL");
+    }
+
+    @Override
+    @Transactional
+    public int deleteOpenForTransaction(UUID transactionId) {
+        return jdbc.update("DELETE FROM review_item WHERE status = 'OPEN' AND transaction_id = ?", transactionId);
+    }
+
+    @Override
+    @Transactional
+    public int deleteOpenForAllTransactions() {
+        return jdbc.update("DELETE FROM review_item WHERE status = 'OPEN' AND transaction_id IS NOT NULL");
+    }
+
+    @Override
+    @Transactional
+    public boolean autoClose(String dedupKey) {
+        int rows = jdbc.update("""
+                UPDATE review_item SET status = 'AUTO_CLOSED', resolved_at = now()
+                WHERE dedup_key = ? AND status = 'OPEN'""", dedupKey);
+        if (rows == 1) {
+            log.info("event=review_auto_closed dedupKey={}", dedupKey);
+        }
+        return rows == 1;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<OpenItem> findOpen(ReviewType type) {
+        return jdbc.query("""
+                        SELECT id, type, dedup_key, payload::text AS payload, raw_message_id, transaction_id
+                        FROM review_item WHERE status = 'OPEN' AND type = ? ORDER BY created_at, id""",
+                (rs, n) -> new OpenItem(rs.getObject("id", UUID.class), ReviewType.valueOf(rs.getString("type")),
+                        rs.getString("dedup_key"), json.readValue(rs.getString("payload"), Map.class),
+                        rs.getString("raw_message_id"), rs.getObject("transaction_id", UUID.class)),
+                type.name());
     }
 }

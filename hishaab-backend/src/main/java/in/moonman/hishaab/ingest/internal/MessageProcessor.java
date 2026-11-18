@@ -64,6 +64,7 @@ class MessageProcessor {
         } catch (RuntimeException e) {
             // R-015-4: the message's own transaction rolled back; record the failure and move on.
             log.warn("event=message_processing_error rawMessageId={} exception={}", rawMessageId, e.getClass().getName());
+            log.debug("event=message_processing_error_detail rawMessageId={}", rawMessageId, e); // DEBUG only (H-6)
             tx.executeWithoutResult(status -> jdbc.update(
                     "UPDATE raw_message SET status = 'ERROR', ignore_reason = ? WHERE id = ? AND status = 'NEW'",
                     e.getClass().getName(), rawMessageId));

@@ -1,6 +1,7 @@
 package in.moonman.hishaab.ingest.internal;
 
 import in.moonman.hishaab.ingest.ProcessingService;
+import in.moonman.hishaab.ingest.ReprocessingRequested;
 import in.moonman.hishaab.ingest.internal.MessageProcessor.Outcome;
 import in.moonman.hishaab.parse.ParsedRecords;
 import in.moonman.hishaab.review.ReviewService;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,15 +37,18 @@ class DefaultProcessingService implements ProcessingService {
     private final TransactionTemplate tx;
     private final ParsedRecords parsedRecords;
     private final ReviewService review;
+    private final ApplicationEventPublisher events;
 
     DefaultProcessingService(AdvisoryLocks locks, MessageProcessor processor, JdbcTemplate jdbc,
-                             TransactionTemplate tx, ParsedRecords parsedRecords, ReviewService review) {
+                             TransactionTemplate tx, ParsedRecords parsedRecords, ReviewService review,
+                             ApplicationEventPublisher events) {
         this.locks = locks;
         this.processor = processor;
         this.jdbc = jdbc;
         this.tx = tx;
         this.parsedRecords = parsedRecords;
         this.review = review;
+        this.events = events;
     }
 
     @Override
@@ -71,6 +76,7 @@ class DefaultProcessingService implements ProcessingService {
     public ProcessingResult reprocess(String rawMessageId) {
         return locks.withLock(AdvisoryLocks.PROCESSING, REPROCESS_ONE_WAIT, () -> {
             tx.executeWithoutResult(s -> {
+                events.publishEvent(new ReprocessingRequested(rawMessageId)); // transactions first (R-015-7)
                 parsedRecords.deleteForRawMessage(rawMessageId);
                 review.deleteOpenForRawMessage(rawMessageId);
                 jdbc.update("UPDATE raw_message SET status = 'NEW', ignore_reason = NULL WHERE id = ?", rawMessageId);
@@ -83,6 +89,7 @@ class DefaultProcessingService implements ProcessingService {
     public ProcessingResult reprocessAll() {
         return locks.withLock(AdvisoryLocks.PROCESSING, REPROCESS_ALL_WAIT, () -> {
             tx.executeWithoutResult(s -> {
+                events.publishEvent(new ReprocessingRequested(null)); // transactions first (R-015-7)
                 review.deleteOpenForAllRawMessages();
                 parsedRecords.deleteAll();
                 jdbc.update("UPDATE raw_message SET status = 'NEW', ignore_reason = NULL WHERE status <> 'NEW'");

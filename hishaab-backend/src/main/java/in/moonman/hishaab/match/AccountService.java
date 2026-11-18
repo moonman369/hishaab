@@ -16,6 +16,9 @@ public interface AccountService {
      */
     Optional<AccountRef> resolve(Bank bank, String last4, AccountType typeIfNew);
 
+    /** Like {@link #resolve} but never creates an account (used for email records, which must not create anything). */
+    Optional<AccountRef> find(Bank bank, String last4);
+
     List<AccountView> list();
 
     AccountView rename(UUID accountId, String nickname);

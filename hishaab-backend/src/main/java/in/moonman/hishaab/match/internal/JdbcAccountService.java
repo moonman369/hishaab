@@ -61,8 +61,17 @@ class JdbcAccountService implements AccountService {
         return find(bank, last4);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AccountRef> find(Bank bank, String last4) {
+        if (bank == null || last4 == null || !FOUR_DIGITS.matcher(last4).matches()) {
+            return Optional.empty();
+        }
+        return findOwnOrAlias(bank, last4);
+    }
+
     /** R-030-5: the account's own number first, then aliases. */
-    private Optional<AccountRef> find(Bank bank, String last4) {
+    private Optional<AccountRef> findOwnOrAlias(Bank bank, String last4) {
         List<AccountRef> own = jdbc.query("SELECT id, bank, type, nickname FROM account WHERE bank = ? AND last4 = ?",
                 (rs, n) -> ref(rs.getObject("id", UUID.class), rs.getString("bank"), rs.getString("type"),
                         rs.getString("nickname")), bank.name(), last4);
