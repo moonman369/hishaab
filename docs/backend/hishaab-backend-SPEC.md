@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V9) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V10) |
 
 ### 2.5 Global Definition of Done
 
@@ -162,7 +162,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 2 Email (optional) | SPEC-020 | Optional Gmail connection & mail fetcher | 015, 031, 033 | **DEFERRED** (skipped for now by Ayan, 2026-11-18; optional, nothing depends on it) |
 | 3 Match & review | SPEC-030 | Accounts & merchants | 015 | DONE (transaction repoint on merges is proven in SPEC-031, AC-031-11) |
 | | SPEC-031 | Matcher & transactions | 030 | DONE |
-| | SPEC-032 | Special kinds | 031 | TODO |
+| | SPEC-032 | Special kinds | 031 | DONE |
 | | SPEC-033 | Review queue | 031 | DONE (answers are stored as overrides now; SPEC-034 replays them on rebuild) |
 | | SPEC-034 | Overrides & rebuild | 031, 033 | TODO |
 | | SPEC-035 | Balance check | 031, 033 | TODO |
@@ -778,14 +778,17 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 
 **Rules**
 - R-032-1 **CC payment:** a `DR` on a savings account and a `CR` on a credit-card account, same amount, within 72 h, where either text mentions the card/biller (`card`, `credit card`, `CC payment`, `BillDesk`, card last4) → both `kind=CC_PAYMENT`, linked via `linked_txn_id`.
-- R-032-2 **Own transfer:** `DR` on one own savings account + `CR` on another own savings account, same amount, within 24 h → both `TRANSFER`.
-- R-032-3 **Reversal:** a `CR` with the same `refNo` as an earlier `DR` (or text says *reversed/reversal/refund of failed*) → both `REVERSAL`, `status=HIDDEN`.
+- R-032-2 **Own transfer:** `DR` on one own savings account + `CR` on another own savings account, same amount, within 24 h → both `TRANSFER` **only if** one side's text names the other account's bank (`SBIN`/`SBI`/`State Bank of India`, `UTIB`/`Axis`) or one of its numbers; otherwise review `UNKNOWN_KIND` (`POSSIBLE_TRANSFER`).
+- R-032-3 **Reversal:** a `CR` with the same `refNo` as a `DR` **on the same account** (or text says *reversed/reversal/refund of failed*, debit within 30 days before, same account and amount) → both `REVERSAL`, `status=HIDDEN`. Same ref but a different amount → review. (Own UPI transfers carry the same ref on both sides, hence "same account".)
 - R-032-4 **Refund:** `CR` from a merchant that has an earlier `DR` (any amount ≤ original) within 60 days, text contains *refund* → `REFUND`, linked to the most recent such `DR`.
 - R-032-5 Any rule that matches more than one candidate → review `UNKNOWN_KIND`; no automatic change.
 - R-032-6 User-set kind (override) is never changed by these rules.
+- R-032-8 Telling messages with no partner are questions, not income: a credit-card credit with no matching savings debit (`CARD_CREDIT_WITHOUT_DEBIT`), a reversal-worded credit with no debit, a refund-worded credit with no earlier debit to that merchant. When the partner arrives later, the pair forms and the question is `AUTO_CLOSED`.
+- R-032-9 Rules run reversal → refund → card payment → transfer, on `TransactionCreated`, and look both ways in time (whichever side arrives second forms the pair). Reprocessing a transaction releases its automatic partner back to its default kind so the pair re-forms.
+- R-032-10 `UNKNOWN_KIND` answers `{kind, linkTo?}` set `kind_source = USER`; pair kinds need `linkTo` (opposite direction, same amount; refund: larger-or-equal debit).
 - R-032-7 `INVESTMENT` is set only by SPEC-046 (instalment match or your review answer); these rules never set or clear it.
 
-**Data** — `V8__txn_links.sql`: `ALTER TABLE transaction ADD COLUMN linked_txn_id UUID REFERENCES transaction(id);`
+**Data** — built as `V10__txn_links.sql`: `linked_txn_id UUID REFERENCES transaction(id) ON DELETE SET NULL`, `kind_source TEXT` (`AUTO`/`USER`, R-032-6).
 
 **Acceptance criteria**
 - AC-032-1 SBI debit ₹12,000 "Axis credit card payment" + Axis card "Payment of INR 12000 has been received" next day → both `CC_PAYMENT`, excluded from spend.
@@ -794,9 +797,9 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - AC-032-4 Two possible CC-payment partners → `UNKNOWN_KIND` review, kinds unchanged.
 
 **Tasks**
-- [ ] Migration
-- [ ] Kind detector (runs on `TransactionCreated`)
-- [ ] Tests
+- [x] Migration
+- [x] Kind detector (runs on `TransactionCreated`)
+- [x] Tests (`KindRulesTest`, `KindDetectorIT`: AC-032-1..4 + refunds, no-hint transfer, late partners, USER/INVESTMENT protection, reprocess)
 
 ---
 
@@ -1588,6 +1591,10 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-18 | 033 | Reopen undoes only answers that can be undone cleanly (`IGNORE`); `ADD`/`MERGE`/`MANUAL` return 409 `UNDO_NOT_SUPPORTED` (use edit/split, SPEC-042) | Undoing a merge or an added transaction needs the edit tools | Claude |
 | 2026-11-18 | 031 | R-031-5 (auto-merge of PENDING pairs) not built: the ref-first rule makes it unreachable (a record with a ref always attaches to the transaction holding it) | No dead code | Claude |
 | 2026-11-18 | tests | Test data tags must come from `UUID.randomUUID()`, not UUIDv7 prefixes (those are timestamp bits and repeat within a minute) | Caused a shared dedup key between two tests | Claude |
+| 2026-11-20 | 032 | Reversal by ref requires the **same account** | Own UPI transfers carry the same ref on both sides; without this every own transfer would become a hidden reversal | Claude |
+| 2026-11-20 | 032 | Own transfer is automatic only with a text hint naming the other account's bank or number; otherwise `UNKNOWN_KIND` | Same amount on two accounts within 24 h is often a coincidence; auto-TRANSFER would hide real spend (H-9) | Claude — **Ayan to confirm** |
+| 2026-11-20 | 032 | Card credit without a savings debit, reversal-/refund-worded credit without a partner → `UNKNOWN_KIND` instead of staying `INCOME`; auto-closed when the partner arrives | Otherwise they inflate income silently | Claude |
+| 2026-11-20 | 032 | Refund checked before card payment; refund picks the most recent eligible debit (R-032-4 overrides R-032-5's "ask on several"); text-only reversal window 30 days; `kind_source` column added | A merchant refund to a credit card is a refund; spec gave no reversal window | Claude |
 | | | | | |
 
 ---

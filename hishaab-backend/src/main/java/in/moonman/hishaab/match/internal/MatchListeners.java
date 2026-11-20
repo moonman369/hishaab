@@ -3,6 +3,7 @@ package in.moonman.hishaab.match.internal;
 import in.moonman.hishaab.ingest.ReprocessingRequested;
 import in.moonman.hishaab.match.AccountMerged;
 import in.moonman.hishaab.match.MerchantMerged;
+import in.moonman.hishaab.match.TransactionCreated;
 import in.moonman.hishaab.parse.ParsedMessage.RecordType;
 import in.moonman.hishaab.parse.RecordParsed;
 import in.moonman.hishaab.review.ReviewService;
@@ -25,11 +26,22 @@ class MatchListeners {
     private final Matcher matcher;
     private final TransactionStore store;
     private final ReviewService review;
+    private final KindDetector kindDetector;
+    private final KindStore kinds;
 
-    MatchListeners(Matcher matcher, TransactionStore store, ReviewService review) {
+    MatchListeners(Matcher matcher, TransactionStore store, ReviewService review, KindDetector kindDetector,
+                   KindStore kinds) {
         this.matcher = matcher;
         this.store = store;
         this.review = review;
+        this.kindDetector = kindDetector;
+        this.kinds = kinds;
+    }
+
+    /** SPEC-032: special kinds, in the same transaction that created the transaction. */
+    @EventListener
+    void on(TransactionCreated event) {
+        kindDetector.detect(event.transactionId());
     }
 
     /** SPEC-015 → SPEC-031, inside the per-message transaction and under the processing lock. */
@@ -65,6 +77,7 @@ class MatchListeners {
         store.deleteEvidenceFrom(event.rawMessageId());
         for (UUID txnId : affected) {
             if (!store.hasAnyEvidence(txnId)) {
+                kinds.releasePartners(txnId); // the pair re-forms when the rebuilt transaction is created
                 review.deleteOpenForTransaction(txnId);
                 store.delete(txnId);
             }
