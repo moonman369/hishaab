@@ -3,6 +3,7 @@ package in.moonman.hishaab.device.internal;
 import in.moonman.hishaab.device.DevicePrincipal;
 import in.moonman.hishaab.device.DeviceService;
 import in.moonman.hishaab.shared.ApiException;
+import in.moonman.hishaab.shared.AuditLog;
 import in.moonman.hishaab.shared.Ids;
 import java.time.Clock;
 import java.util.List;
@@ -23,11 +24,13 @@ class DefaultDeviceService implements DeviceService {
 
     private final DeviceRepository devices;
     private final JdbcTemplate jdbc;
+    private final AuditLog audit;
     private final Clock clock = Clock.systemUTC();
 
-    DefaultDeviceService(DeviceRepository devices, JdbcTemplate jdbc) {
+    DefaultDeviceService(DeviceRepository devices, JdbcTemplate jdbc, AuditLog audit) {
         this.devices = devices;
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     @Override
@@ -36,6 +39,7 @@ class DefaultDeviceService implements DeviceService {
         String token = DeviceTokens.newToken();
         Device device = devices.save(new Device(Ids.newId(), name.strip(), DeviceTokens.hash(token), clock.instant()));
         log.info("event=device_registered deviceId={}", device.id());
+        audit.user("device", device.id(), "REGISTER", java.util.Map.of("name", device.name()));
         return new CreatedDevice(device.id(), token);
     }
 
@@ -53,6 +57,7 @@ class DefaultDeviceService implements DeviceService {
     public void revoke(UUID deviceId) {
         find(deviceId).revoke(clock.instant());
         log.info("event=device_revoked deviceId={}", deviceId);
+        audit.user("device", deviceId, "REVOKE", java.util.Map.of());
     }
 
     @Override
@@ -69,6 +74,7 @@ class DefaultDeviceService implements DeviceService {
     @Transactional
     public void updateFcmToken(UUID deviceId, String fcmToken) {
         find(deviceId).updateFcmToken(fcmToken.strip());
+        audit.record("device:" + deviceId, "device", deviceId, "FCM_TOKEN_UPDATED", null, java.util.Map.of()); // never the token (H-6)
     }
 
     @Override

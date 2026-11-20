@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V10) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V11) |
 
 ### 2.5 Global Definition of Done
 
@@ -163,8 +163,8 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 3 Match & review | SPEC-030 | Accounts & merchants | 015 | DONE (transaction repoint on merges is proven in SPEC-031, AC-031-11) |
 | | SPEC-031 | Matcher & transactions | 030 | DONE |
 | | SPEC-032 | Special kinds | 031 | DONE |
-| | SPEC-033 | Review queue | 031 | DONE (answers are stored as overrides now; SPEC-034 replays them on rebuild) |
-| | SPEC-034 | Overrides & rebuild | 031, 033 | TODO |
+| | SPEC-033 | Review queue | 031 | DONE |
+| | SPEC-034 | Overrides & rebuild | 031, 033 | DONE (AC-034-1 for CATEGORY is proven when SPEC-043 adds the category writer; the same mechanism is tested with KIND and NOTE) |
 | | SPEC-035 | Balance check | 031, 033 | TODO |
 | | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
 | 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | TODO |
@@ -867,28 +867,30 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 
 **Depends on:** 031, 033
 
-**Data** — `user_override` **already exists** (SPEC-033, `V9`). This spec adds `audit_log(id, at, actor, entity, entity_id, action, before JSONB, after JSONB)` and the writers for the other override fields.
+**Data** — `user_override` **already exists** (SPEC-033, `V9`). Built as `V11__overrides_audit.sql`: `audit_log(id, at, actor, entity, entity_id, action, before JSONB, after JSONB)` and `user_override.last_replayed_at`.
 
 **Rules**
 - R-034-1 An override is anchored to the **earliest raw message** among the transaction's evidence (`anchor_raw_message_id`), plus `field`, `value`, `created_at`.
-- R-034-7 **Replay of review answers:** when the pipeline would open a question whose `dedup_key` has an active `REVIEW_ANSWER` override, it applies the stored answer instead (translating anchor raw-message ids back to the rebuilt transactions); an answer that no longer fits → `ORPHAN_OVERRIDE`. Until this is built, a reprocess keeps the answered item `RESOLVED` but does not re-apply its effect.
+- R-034-7 **Replay of review answers, at the moment the question is re-raised** (rebuild *or* single reprocess): the item gets the fresh payload, the resolver translates anchors back to today's transactions (`resolutionFromOverride`), validates and applies. If the answer no longer fits, the question is **reopened** with `previousAnswer` + `previousAnswerProblem` in its payload and the override is revoked — you are simply asked again. A re-raised question whose answer was withdrawn is reopened too (never silently skipped).
+- R-034-8 After a **full** rebuild: field overrides whose anchor holds no transaction, and review answers whose question never came back, each open one `ORPHAN_OVERRIDE` (`ORPHAN_OVERRIDE:<overrideId>`). Answer `DROP` revokes the override (`REAPPLY` comes with SPEC-042). Orphan answers are not stored as overrides.
+- R-034-9 Field overrides are recorded through `OverrideService` (latest edit per field and anchor wins) and replayed after every reprocess in `created_at` order. Appliers today: `NOTE`, `HIDE`, `KIND`; `CATEGORY` comes with SPEC-043, `MERGE_WITH`/`SPLIT`/`MANUAL_FIELDS` with SPEC-042 (stored overrides for those wait untouched).
 - R-034-2 Override fields: `REVIEW_ANSWER` (SPEC-033), `CATEGORY`, `KIND`, `NOTE`, `HIDE`, `MERGE_WITH` (other anchor), `SPLIT` (parts), `MANUAL_FIELDS`, `INSTALMENT_STATUS`. An `INSTALMENT_STATUS` override is anchored by `instalment_key = <investmentId>:<dueDate>` instead of a raw message (SPEC-045).
 - R-034-3 `rebuild()`: take the processing lock → delete `transaction_evidence`, `transaction`, `parsed_record`, open non-user review items → reprocess all raw messages oldest-first → apply overrides in `created_at` order.
 - R-034-4 Override whose anchor no longer maps to a transaction after rebuild → review `ORPHAN_OVERRIDE`.
-- R-034-5 Every user change writes `audit_log`.
-- R-034-6 `rebuild()` is exposed only as `POST /api/v1/admin/rebuild` for user auth, and returns a summary `{transactionsBefore, transactionsAfter, orphans}`.
+- R-034-5 Every user change writes `audit_log` in the same transaction: review resolve/dismiss/reopen, account rename/alias/merge, merchant update/merge, settings, device register/revoke/FCM token, overrides, rebuild. System decisions (answer no longer fits, asked again) are logged with actor `system`. Never message bodies or tokens.
+- R-034-6 `rebuild()` is exposed only as `POST /api/v1/admin/rebuild` for user auth, and returns a summary `{transactionsBefore, transactionsAfter, orphans, messagesProcessed, errors}` (`orphans` = new open `ORPHAN_OVERRIDE` items).
 
 **Acceptance criteria**
-- AC-034-1 Set category of txn X → rebuild → X (found via anchor) has the same category, `category_source=USER`.
+- AC-034-1 Set category of txn X → rebuild → X (found via anchor) has the same category, `category_source=USER`. *(Category writer arrives with SPEC-043; the identical mechanism is tested now for a KIND answer and a NOTE edit.)*
 - AC-034-2 Merge two txns via review → rebuild → still merged.
 - AC-034-3 Delete the anchor's evidence path (simulate parser change) → rebuild → one `ORPHAN_OVERRIDE`.
 - AC-034-4 Rebuild on unchanged data → same transaction count and same totals as before.
 
 **Tasks**
-- [ ] Migration
-- [ ] Override writer used by review and edit APIs
-- [ ] Rebuild routine + endpoint
-- [ ] Rebuild equivalence test
+- [x] Migration
+- [x] Override writer used by review and edit APIs
+- [x] Rebuild routine + endpoint
+- [x] Rebuild equivalence test
 
 ---
 
@@ -1108,6 +1110,8 @@ Food (Groceries, Eating out, Delivery), Transport (Fuel, Cab, Public), Shopping,
 - AC-043-1 Delete "Shopping" with `moveTo=Other` → all its txns now Other.
 - AC-043-2 Creating a 3rd-level category → 400.
 - AC-043-3 Keyword rule "IRCTC" → Travel applies to new matching txns.
+
+**Also:** write the `CATEGORY` override through `OverrideService` and add its applier to the rebuild replayer, then prove AC-034-1.
 
 **Tasks**
 - [ ] Migration + seed
@@ -1595,6 +1599,11 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-20 | 032 | Own transfer is automatic only with a text hint naming the other account's bank or number; otherwise `UNKNOWN_KIND` | Same amount on two accounts within 24 h is often a coincidence; auto-TRANSFER would hide real spend (H-9) | Claude — **Ayan to confirm** |
 | 2026-11-20 | 032 | Card credit without a savings debit, reversal-/refund-worded credit without a partner → `UNKNOWN_KIND` instead of staying `INCOME`; auto-closed when the partner arrives | Otherwise they inflate income silently | Claude |
 | 2026-11-20 | 032 | Refund checked before card payment; refund picks the most recent eligible debit (R-032-4 overrides R-032-5's "ask on several"); text-only reversal window 30 days; `kind_source` column added | A merchant refund to a credit card is a refund; spec gave no reversal window | Claude |
+| 2026-11-20 | 034 | Review answers replay **when their question is re-raised** (not in a final created_at pass), with the fresh payload; anchors are translated back to today's transactions by each resolver | The answer needs the rebuilt question's payload (new pending txn, new candidate UUIDs), which exists only at that moment; works for single reprocesses too | Claude |
+| 2026-11-20 | 034 | An answer that no longer fits **reopens its own question** (with `previousAnswer`) instead of opening a separate orphan; `ORPHAN_OVERRIDE` is for answers whose question never comes back and field edits with no transaction left. Withdrawn answers also reopen | You are asked the real question again, not a meta-question | Claude |
+| 2026-11-20 | 034 | Field overrides via `OverrideService` (match): latest edit per field + anchor wins; appliers for NOTE/HIDE/KIND now, CATEGORY in 043, MERGE_WITH/SPLIT/MANUAL_FIELDS in 042. Orphan detection lives in `match` (listens to `ReprocessingCompleted`) and calls `ReviewService.flagUnreplayedAnswers` | `review` cannot depend on `ingest` (cycle) | Claude |
+| 2026-11-20 | 034 | `AuditLog` is a `shared` component written inside each change's transaction | One cross-cutting writer; a rolled-back change leaves no audit row | Claude |
+| 2026-11-20 | 034 | Known edge (accepted): reordering at rebuild (a late-uploaded SMS with an older timestamp) can make an earlier answer moot; it then shows up as an orphan for you to drop, never as a duplicate | Rebuilds are oldest-first by received time; original processing was upload order | Claude |
 | | | | | |
 
 ---

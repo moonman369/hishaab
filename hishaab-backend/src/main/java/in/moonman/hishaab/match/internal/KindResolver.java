@@ -84,6 +84,18 @@ class KindResolver implements ReviewResolver {
         return value;
     }
 
+    /** R-034-7: "link to <anchor>" → the transaction now holding that anchor's evidence. */
+    @Override
+    public java.util.Optional<Map<String, Object>> resolutionFromOverride(ReviewItemView item, Map<String, Object> stored) {
+        String kind = String.valueOf(stored.get("kind"));
+        Object anchor = stored.get("linkToAnchorRawMessageId");
+        if (anchor == null) {
+            return java.util.Optional.of(Map.of("kind", kind));
+        }
+        return store.transactionWithEvidenceFrom(anchor.toString())
+                .map(linkTo -> Map.of("kind", kind, "linkTo", linkTo.toString()));
+    }
+
     @Override
     public void apply(ReviewItemView item, Map<String, Object> resolution) {
         KindTxn t = transaction(item);

@@ -5,6 +5,7 @@ import in.moonman.hishaab.review.ReviewEvents.ReviewStatusChanged;
 import in.moonman.hishaab.review.ReviewResolver;
 import in.moonman.hishaab.review.ReviewService;
 import in.moonman.hishaab.shared.ApiException;
+import in.moonman.hishaab.shared.AuditLog;
 import in.moonman.hishaab.shared.Ids;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -35,13 +36,15 @@ class JdbcReviewService implements ReviewService {
     private final JsonMapper json;
     private final ApplicationEventPublisher events;
     private final ObjectProvider<ReviewResolver> resolvers; // lazy: resolvers depend on this service
+    private final AuditLog audit;
 
     JdbcReviewService(JdbcTemplate jdbc, JsonMapper json, ApplicationEventPublisher events,
-                      ObjectProvider<ReviewResolver> resolvers) {
+                      ObjectProvider<ReviewResolver> resolvers, AuditLog audit) {
         this.jdbc = jdbc;
         this.json = json;
         this.events = events;
         this.resolvers = resolvers;
+        this.audit = audit;
     }
 
     // ---- opening and derived-data cleanup (SPEC-015/031) -------------------------------------------------
@@ -59,8 +62,128 @@ class JdbcReviewService implements ReviewService {
         if (rows == 1) {
             log.info("event=review_opened type={} dedupKey={}", r.type(), r.dedupKey());
             events.publishEvent(new ReviewOpened(id, r.type()));
+            return true;
         }
-        return rows == 1;
+        replayIfAnswered(r);
+        return false;
+    }
+
+    /**
+     * R-034-7: the pipeline re-raised a question you already answered (after a rebuild or reprocess). Apply your
+     * stored answer to the fresh payload. If it no longer fits, the question is reopened with the fresh payload and
+     * your previous answer attached, and the old override is revoked — you are simply asked again.
+     */
+    @SuppressWarnings("unchecked")
+    private void replayIfAnswered(OpenReview r) {
+        List<ReviewItemView> existing = jdbc.query("SELECT " + COLUMNS + " FROM review_item WHERE dedup_key = ? "
+                + "FOR UPDATE", this::view, r.dedupKey());
+        if (existing.isEmpty() || existing.getFirst().status() != ReviewStatus.RESOLVED) {
+            return; // open: still waiting; dismissed: you chose not to answer; auto-closed: settled by data
+        }
+        ReviewItemView old = existing.getFirst();
+        List<Map<String, Object>> overrides = jdbc.queryForList("""
+                SELECT id, value::text AS value FROM user_override
+                WHERE review_item_id = ? AND field = 'REVIEW_ANSWER' AND revoked_at IS NULL
+                ORDER BY created_at DESC LIMIT 1""", old.id());
+        if (overrides.isEmpty()) {
+            // Answered once, but that answer was withdrawn (e.g. dropped as an orphan): ask again, never stay silent.
+            if (resolverFor(old.type()).map(ReviewResolver::storesOverride).orElse(false)) {
+                jdbc.update("UPDATE review_item SET payload = ?::jsonb, raw_message_id = ?, transaction_id = ? WHERE id = ?",
+                        json.writeValueAsString(r.payload()), r.rawMessageId(), r.transactionId(), old.id());
+                reopenWithoutAnswer(get(old.id()), "ANSWER_WITHDRAWN");
+            }
+            return;
+        }
+        UUID overrideId = (UUID) overrides.getFirst().get("id");
+        Map<String, Object> stored = json.readValue((String) overrides.getFirst().get("value"), Map.class);
+        Map<String, Object> storedResolution = (Map<String, Object>) stored.get("resolution");
+
+        jdbc.update("UPDATE review_item SET payload = ?::jsonb, raw_message_id = ?, transaction_id = ? WHERE id = ?",
+                json.writeValueAsString(r.payload()), r.rawMessageId(), r.transactionId(), old.id());
+        ReviewItemView item = get(old.id());
+
+        Optional<ReviewResolver> resolver = resolverFor(item.type());
+        Optional<Map<String, Object>> resolution = resolver.flatMap(x -> x.resolutionFromOverride(item, storedResolution));
+        String failure = resolver.isEmpty() ? "NO_RESOLVER" : resolution.isEmpty() ? "NO_LONGER_FITS" : null;
+        if (failure == null) {
+            try {
+                resolver.get().validate(item, resolution.get());
+            } catch (ApiException e) {
+                failure = e.code();
+            }
+        }
+        if (failure != null) {
+            askAgain(item, overrideId, storedResolution, failure);
+            return;
+        }
+        resolver.get().apply(item, resolution.get());
+        jdbc.update("UPDATE review_item SET resolution = ?::jsonb WHERE id = ?",
+                json.writeValueAsString(resolution.get()), item.id());
+        jdbc.update("UPDATE user_override SET last_replayed_at = now() WHERE id = ?", overrideId);
+        log.info("event=review_answer_replayed type={} id={}", item.type(), item.id());
+    }
+
+    private void reopenWithoutAnswer(ReviewItemView item, String reason) {
+        jdbc.update("UPDATE review_item SET status = 'OPEN', resolution = NULL, resolved_at = NULL WHERE id = ?", item.id());
+        audit.record("system", "review_item", item.id(), "ASKED_AGAIN", null, Map.of("reason", reason));
+        events.publishEvent(new ReviewStatusChanged(item.id(), item.type(), ReviewStatus.OPEN));
+    }
+
+    private void askAgain(ReviewItemView item, UUID overrideId, Map<String, Object> previous, String reason) {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>(item.payload());
+        payload.put("previousAnswer", previous);
+        payload.put("previousAnswerProblem", reason);
+        jdbc.update("""
+                        UPDATE review_item SET status = 'OPEN', payload = ?::jsonb, resolution = NULL, resolved_at = NULL
+                        WHERE id = ?""", json.writeValueAsString(payload), item.id());
+        jdbc.update("UPDATE user_override SET revoked_at = now() WHERE id = ?", overrideId);
+        audit.record("system", "review_item", item.id(), "ANSWER_NO_LONGER_FITS", Map.of("answer", previous),
+                Map.of("reason", reason));
+        events.publishEvent(new ReviewStatusChanged(item.id(), item.type(), ReviewStatus.OPEN));
+        log.info("event=review_answer_no_longer_fits type={} id={} reason={}", item.type(), item.id(), reason);
+    }
+
+    @Override
+    @Transactional
+    public int flagUnreplayedAnswers(java.time.Instant rebuildStartedAt) {
+        List<Map<String, Object>> stale = jdbc.queryForList("""
+                SELECT o.id, o.anchor_raw_message_id, o.value::text AS value FROM user_override o
+                WHERE o.field = 'REVIEW_ANSWER' AND o.revoked_at IS NULL AND o.created_at < ?
+                  AND (o.last_replayed_at IS NULL OR o.last_replayed_at < ?)""",
+                utc(rebuildStartedAt), utc(rebuildStartedAt));
+        int flagged = 0;
+        for (Map<String, Object> o : stale) {
+            Map<?, ?> value = json.readValue((String) o.get("value"), Map.class);
+            if (openOrphan((UUID) o.get("id"), (String) o.get("anchor_raw_message_id"), "REVIEW_ANSWER",
+                    String.valueOf(value.get("reviewType")), "QUESTION_NOT_RAISED_AFTER_REBUILD")) {
+                flagged++;
+            }
+        }
+        return flagged;
+    }
+
+    @Override
+    @Transactional
+    public boolean openOrphan(UUID overrideId, String anchorRawMessageId, String field, String detail, String reason) {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("overrideId", overrideId.toString());
+        payload.put("field", field);
+        payload.put("detail", detail);
+        payload.put("reason", reason);
+        return open(new OpenReview(ReviewType.ORPHAN_OVERRIDE, "ORPHAN_OVERRIDE:" + overrideId, payload,
+                anchorRawMessageId, null));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long openCount(ReviewType type) {
+        Long n = jdbc.queryForObject("SELECT count(*) FROM review_item WHERE status = 'OPEN' AND type = ?", Long.class,
+                type.name());
+        return n == null ? 0 : n;
+    }
+
+    private static OffsetDateTime utc(java.time.Instant i) {
+        return OffsetDateTime.ofInstant(i, java.time.ZoneOffset.UTC);
     }
 
     @Override
@@ -175,7 +298,10 @@ class JdbcReviewService implements ReviewService {
         Map<String, Object> overrideValue = resolver.overrideValue(item, resolution); // before apply: ids still valid
         resolver.apply(item, resolution);
         setStatus(item, ReviewStatus.RESOLVED, resolution);
-        writeOverride(item, overrideValue);
+        if (resolver.storesOverride()) {
+            writeOverride(item, overrideValue);
+        }
+        audit.user("review_item", id, "RESOLVE", Map.of("type", item.type().name(), "resolution", resolution));
         log.info("event=review_resolved type={} id={}", item.type(), id);
         return get(id);
     }
@@ -186,6 +312,7 @@ class JdbcReviewService implements ReviewService {
         ReviewItemView item = find(id, true).orElseThrow(() -> notFound(id));
         requireOpen(item);
         setStatus(item, ReviewStatus.DISMISSED, null);
+        audit.user("review_item", id, "DISMISS", Map.of("type", item.type().name()));
         return get(id);
     }
 
@@ -209,6 +336,7 @@ class JdbcReviewService implements ReviewService {
         }
         jdbc.update("UPDATE review_item SET status = 'OPEN', resolution = NULL, resolved_at = NULL WHERE id = ?", id);
         events.publishEvent(new ReviewStatusChanged(id, item.type(), ReviewStatus.OPEN));
+        audit.user("review_item", id, "REOPEN", Map.of("type", item.type().name()));
         return get(id);
     }
 

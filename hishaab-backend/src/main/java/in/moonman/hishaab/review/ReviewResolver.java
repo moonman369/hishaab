@@ -34,6 +34,21 @@ public interface ReviewResolver {
         return resolution;
     }
 
+    /**
+     * R-034-7: turns a stored override value back into an answer for the re-raised question (fresh payload in
+     * {@code item}), translating anchor raw-message ids into today's transaction ids. Empty → the answer no longer
+     * fits → {@code ORPHAN_OVERRIDE}. Default: the stored value is already a valid answer.
+     */
+    default java.util.Optional<Map<String, Object>> resolutionFromOverride(ReviewItemView item,
+                                                                          Map<String, Object> storedValue) {
+        return java.util.Optional.of(storedValue);
+    }
+
+    /** Whether answers of this type are stored as overrides (false for meta-questions such as orphans). */
+    default boolean storesOverride() {
+        return true;
+    }
+
     /** Whether {@link #undo} can reverse this answer (for reopen). */
     default boolean canUndo(ReviewItemView item) {
         return false;

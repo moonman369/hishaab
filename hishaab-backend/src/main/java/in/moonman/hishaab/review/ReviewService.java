@@ -52,6 +52,17 @@ public interface ReviewService {
     /** Cheap count for badges (R-033-5). */
     long openCount();
 
+    long openCount(ReviewType type);
+
+    /**
+     * After a full rebuild (SPEC-034): active review answers that were not replayed since {@code rebuildStartedAt}
+     * found no question to answer → one {@code ORPHAN_OVERRIDE} each. @return how many were flagged
+     */
+    int flagUnreplayedAnswers(java.time.Instant rebuildStartedAt);
+
+    /** Opens (once) an {@code ORPHAN_OVERRIDE} question about an override that has nothing left to apply to. */
+    boolean openOrphan(UUID overrideId, String anchorRawMessageId, String field, String detail, String reason);
+
     /**
      * R-033-1/2: validates the answer with the type's {@link ReviewResolver}, applies it, writes the override and
      * marks the item {@code RESOLVED}, all in one transaction. 400 {@code INVALID_RESOLUTION} (item stays OPEN),

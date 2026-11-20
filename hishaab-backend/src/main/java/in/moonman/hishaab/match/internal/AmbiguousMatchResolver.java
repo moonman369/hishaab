@@ -68,6 +68,16 @@ class AmbiguousMatchResolver implements ReviewResolver {
         return value;
     }
 
+    /** R-034-7: "merge into <anchor>" → the transaction now holding that anchor's evidence. */
+    @Override
+    public java.util.Optional<Map<String, Object>> resolutionFromOverride(ReviewItemView item, Map<String, Object> stored) {
+        if (!"MERGE".equals(stored.get("action"))) {
+            return java.util.Optional.of(Map.of("action", String.valueOf(stored.get("action"))));
+        }
+        return matcher.transactionForAnchor((String) stored.get("intoAnchorRawMessageId"))
+                .map(into -> Map.of("action", "MERGE", "into", into.toString()));
+    }
+
     @Override
     public void apply(ReviewItemView item, Map<String, Object> resolution) {
         boolean merge = "MERGE".equals(resolution.get("action"));

@@ -164,7 +164,11 @@ class Matcher {
      * attached and their review items AUTO_CLOSED. An email still never creates anything here.
      */
     private void sweepEmailOnly(UUID txnId) {
-        Cand t = store.get(txnId).orElseThrow().cand();
+        Optional<TransactionStore.Txn> current = store.get(txnId);
+        if (current.isEmpty()) {
+            return; // merged away by a replayed answer (SPEC-034) while this record was being matched
+        }
+        Cand t = current.get().cand();
         Duration window = Duration.ofMinutes(settings.matchSmsEmailWindowMinutes());
         for (OpenItem item : review.findOpen(ReviewType.EMAIL_ONLY)) {
             Object recordId = item.payload().get("parsedRecordId");
@@ -280,6 +284,11 @@ class Matcher {
 
     boolean isHidden(UUID txnId) {
         return store.isHidden(txnId);
+    }
+
+    /** Anchor raw message → the transaction holding its evidence today (after rebuilds). */
+    Optional<UUID> transactionForAnchor(String anchorRawMessageId) {
+        return anchorRawMessageId == null ? Optional.empty() : store.transactionWithEvidenceFrom(anchorRawMessageId);
     }
 
     /** The earliest raw message among a transaction's evidence: its stable identity across rebuilds (R-034-1). */

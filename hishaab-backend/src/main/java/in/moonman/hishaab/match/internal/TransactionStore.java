@@ -124,6 +124,22 @@ class TransactionStore {
         jdbc.update("UPDATE transaction_evidence SET transaction_id = ? WHERE transaction_id = ?", intoTxnId, fromTxnId);
     }
 
+    /** The transaction holding evidence from this raw message, if any (anchor → transaction, R-034-1). */
+    Optional<UUID> transactionWithEvidenceFrom(String rawMessageId) {
+        return jdbc.queryForList("""
+                        SELECT e.transaction_id FROM transaction_evidence e
+                        JOIN parsed_record p ON p.id = e.parsed_record_id
+                        WHERE p.raw_message_id = ? LIMIT 1""", UUID.class, rawMessageId).stream().findFirst();
+    }
+
+    void setNote(UUID id, String note) {
+        jdbc.update("UPDATE transaction SET note = ?, updated_at = now() WHERE id = ?", note, id);
+    }
+
+    void setKindByUser(UUID id, String kind) {
+        jdbc.update("UPDATE transaction SET kind = ?, kind_source = 'USER', updated_at = now() WHERE id = ?", kind, id);
+    }
+
     Optional<String> anchorRawMessageId(UUID txnId) {
         return jdbc.queryForList("""
                         SELECT r.id FROM transaction_evidence e

@@ -3,6 +3,7 @@ package in.moonman.hishaab.match.internal;
 import in.moonman.hishaab.match.MerchantMerged;
 import in.moonman.hishaab.match.MerchantService;
 import in.moonman.hishaab.shared.ApiException;
+import in.moonman.hishaab.shared.AuditLog;
 import in.moonman.hishaab.shared.Ids;
 import java.util.List;
 import java.util.Optional;
@@ -22,10 +23,12 @@ class JdbcMerchantService implements MerchantService {
 
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+    private final AuditLog audit;
 
-    JdbcMerchantService(JdbcTemplate jdbc, ApplicationEventPublisher events) {
+    JdbcMerchantService(JdbcTemplate jdbc, ApplicationEventPublisher events, AuditLog audit) {
         this.jdbc = jdbc;
         this.events = events;
+        this.audit = audit;
     }
 
     @Override
@@ -89,6 +92,17 @@ class JdbcMerchantService implements MerchantService {
         if (alwaysAsk != null) {
             jdbc.update("UPDATE merchant SET always_ask = ? WHERE id = ?", alwaysAsk, merchantId);
         }
+        java.util.Map<String, Object> changed = new java.util.LinkedHashMap<>();
+        if (name != null) {
+            changed.put("name", name.strip());
+        }
+        if (type != null) {
+            changed.put("type", type.name());
+        }
+        if (alwaysAsk != null) {
+            changed.put("alwaysAsk", alwaysAsk);
+        }
+        audit.user("merchant", merchantId, "UPDATE", changed);
         return view(merchantId);
     }
 
@@ -104,6 +118,7 @@ class JdbcMerchantService implements MerchantService {
         events.publishEvent(new MerchantMerged(fromId, intoId)); // SPEC-031 repoints transactions here
         jdbc.update("DELETE FROM merchant WHERE id = ?", fromId);
         log.info("event=merchant_merged from={} into={}", fromId, intoId);
+        audit.user("merchant", intoId, "MERGED", java.util.Map.of("from", fromId.toString()));
         return view(intoId);
     }
 

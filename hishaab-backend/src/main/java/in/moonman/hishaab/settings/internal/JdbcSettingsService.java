@@ -2,6 +2,7 @@ package in.moonman.hishaab.settings.internal;
 
 import in.moonman.hishaab.settings.SettingsChanged;
 import in.moonman.hishaab.settings.SettingsService;
+import in.moonman.hishaab.shared.AuditLog;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,11 +31,13 @@ class JdbcSettingsService implements SettingsService {
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
     private final ApplicationEventPublisher events;
+    private final AuditLog audit;
 
-    JdbcSettingsService(JdbcTemplate jdbc, JsonMapper json, ApplicationEventPublisher events) {
+    JdbcSettingsService(JdbcTemplate jdbc, JsonMapper json, ApplicationEventPublisher events, AuditLog audit) {
         this.jdbc = jdbc;
         this.json = json;
         this.events = events;
+        this.audit = audit;
     }
 
     @Override
@@ -109,6 +112,7 @@ class JdbcSettingsService implements SettingsService {
                     WHERE key = ? AND value IS DISTINCT FROM ?::jsonb""", text, key, text);
             if (changed > 0) {
                 log.info("event=setting_changed key={}", key);
+                audit.user("setting", key, "UPDATE", java.util.Map.of("value", value));
                 events.publishEvent(new SettingsChanged(key));
             }
         });

@@ -5,6 +5,7 @@ import in.moonman.hishaab.match.AccountService;
 import in.moonman.hishaab.parse.ParsedMessage.AccountType;
 import in.moonman.hishaab.parse.ParsedMessage.Bank;
 import in.moonman.hishaab.shared.ApiException;
+import in.moonman.hishaab.shared.AuditLog;
 import in.moonman.hishaab.shared.Ids;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -30,10 +31,12 @@ class JdbcAccountService implements AccountService {
 
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+    private final AuditLog audit;
 
-    JdbcAccountService(JdbcTemplate jdbc, ApplicationEventPublisher events) {
+    JdbcAccountService(JdbcTemplate jdbc, ApplicationEventPublisher events, AuditLog audit) {
         this.jdbc = jdbc;
         this.events = events;
+        this.audit = audit;
     }
 
     @Override
@@ -115,6 +118,7 @@ class JdbcAccountService implements AccountService {
         if (jdbc.update("UPDATE account SET nickname = ? WHERE id = ?", nickname.strip(), accountId) == 0) {
             throw notFound(accountId);
         }
+        audit.user("account", accountId, "RENAME", Map.of("nickname", nickname.strip()));
         return view(accountId);
     }
 
@@ -136,6 +140,7 @@ class JdbcAccountService implements AccountService {
             throw aliasConflict(bank, number); // lost a race; the DB trigger/unique index is the final word
         }
         log.info("event=account_alias_added accountId={}", accountId);
+        audit.user("account", accountId, "ALIAS_ADDED", Map.of("last4", number, "kind", String.valueOf(kind)));
         return view(accountId);
     }
 
@@ -145,6 +150,7 @@ class JdbcAccountService implements AccountService {
         if (jdbc.update("DELETE FROM account_alias WHERE id = ? AND account_id = ?", aliasId, accountId) == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "ALIAS_NOT_FOUND", "alias " + aliasId + " not found");
         }
+        audit.user("account", accountId, "ALIAS_REMOVED", Map.of("aliasId", aliasId.toString()));
     }
 
     @Override
@@ -166,6 +172,7 @@ class JdbcAccountService implements AccountService {
                 Ids.newId(), intoId, from.get("bank"), from.get("last4"),
                 (kindForOldNumber == null ? AliasKind.OTHER : kindForOldNumber).name());
         log.info("event=account_merged from={} into={}", fromId, intoId);
+        audit.user("account", intoId, "MERGED", Map.of("from", fromId.toString()));
         return view(intoId);
     }
 

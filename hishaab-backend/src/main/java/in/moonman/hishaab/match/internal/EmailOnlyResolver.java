@@ -56,6 +56,16 @@ class EmailOnlyResolver implements ReviewResolver {
         return value;
     }
 
+    /** R-034-7: "link to <anchor>" → the transaction now holding that anchor's evidence. */
+    @Override
+    public java.util.Optional<Map<String, Object>> resolutionFromOverride(ReviewItemView item, Map<String, Object> stored) {
+        if (!"LINK".equals(stored.get("action"))) {
+            return java.util.Optional.of(Map.of("action", String.valueOf(stored.get("action"))));
+        }
+        return matcher.transactionForAnchor((String) stored.get("transactionAnchorRawMessageId"))
+                .map(txn -> Map.of("action", "LINK", "transactionId", txn.toString()));
+    }
+
     @Override
     public void apply(ReviewItemView item, Map<String, Object> resolution) {
         UUID recordId = Answers.uuid(item.payload(), "parsedRecordId");

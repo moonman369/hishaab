@@ -1,7 +1,9 @@
 package in.moonman.hishaab.ingest.internal;
 
 import in.moonman.hishaab.ingest.ProcessingService;
+import in.moonman.hishaab.ingest.ReprocessingCompleted;
 import in.moonman.hishaab.ingest.ReprocessingRequested;
+import java.time.Instant;
 import in.moonman.hishaab.ingest.internal.MessageProcessor.Outcome;
 import in.moonman.hishaab.parse.ParsedRecords;
 import in.moonman.hishaab.review.ReviewService;
@@ -75,27 +77,38 @@ class DefaultProcessingService implements ProcessingService {
     @Override
     public ProcessingResult reprocess(String rawMessageId) {
         return locks.withLock(AdvisoryLocks.PROCESSING, REPROCESS_ONE_WAIT, () -> {
+            Instant startedAt = dbNow();
             tx.executeWithoutResult(s -> {
                 events.publishEvent(new ReprocessingRequested(rawMessageId)); // transactions first (R-015-7)
                 parsedRecords.deleteForRawMessage(rawMessageId);
                 review.deleteOpenForRawMessage(rawMessageId);
                 jdbc.update("UPDATE raw_message SET status = 'NEW', ignore_reason = NULL WHERE id = ?", rawMessageId);
             });
-            return count(List.of(processor.process(rawMessageId)));
+            ProcessingResult result = count(List.of(processor.process(rawMessageId)));
+            tx.executeWithoutResult(s -> events.publishEvent(new ReprocessingCompleted(rawMessageId, startedAt)));
+            return result;
         }).orElseThrow(() -> new IllegalStateException("processing lock not available for reprocess"));
     }
 
     @Override
     public ProcessingResult reprocessAll() {
         return locks.withLock(AdvisoryLocks.PROCESSING, REPROCESS_ALL_WAIT, () -> {
+            Instant startedAt = dbNow();
             tx.executeWithoutResult(s -> {
                 events.publishEvent(new ReprocessingRequested(null)); // transactions first (R-015-7)
                 review.deleteOpenForAllRawMessages();
                 parsedRecords.deleteAll();
                 jdbc.update("UPDATE raw_message SET status = 'NEW', ignore_reason = NULL WHERE status <> 'NEW'");
             });
-            return drainNew();
+            ProcessingResult result = drainNew(); // review answers replay as their questions are re-raised
+            // Field overrides re-apply, then anything not replayed becomes ORPHAN_OVERRIDE (SPEC-034).
+            tx.executeWithoutResult(s -> events.publishEvent(new ReprocessingCompleted(null, startedAt)));
+            return result;
         }).orElseThrow(() -> new IllegalStateException("processing lock not available for reprocess-all"));
+    }
+
+    private Instant dbNow() {
+        return jdbc.queryForObject("SELECT now()", java.time.OffsetDateTime.class).toInstant();
     }
 
     /** Must be called with the lock held. */
