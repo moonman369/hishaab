@@ -45,7 +45,7 @@ public abstract class IntegrationTest {
                 FROM (VALUES ('scan.cron', '"0 0 22 * * *"'), ('scan.zone', '"Asia/Kolkata"'),
                              ('scan.serverDelayMinutes', '15'), ('senders.allowlist', '["*"]'),
                              ('match.smsEmailWindowMinutes', '180'), ('ai.categoryConfidenceMin', '0.80'),
-                             ('backfill.days', '31')) AS d(key, value)
+                             ('backfill.days', '31'), ('investments.horizonDays', '45')) AS d(key, value)
                 WHERE s.key = d.key""");
     }
 

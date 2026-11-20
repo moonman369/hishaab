@@ -267,6 +267,7 @@ flowchart TB
 | `review` | The clarification queue and your answers |
 | `query` | All reads for the UI: lists, filters, summaries, totals |
 | `chat` | The chat agent and its read-only tools |
+| `invest` | Your investments (SIP, RD, FD, PPF), their schedules and expected instalments, your instalment statuses; matching instalments to messages (SPEC-046) |
 | `report` | Daily scan report + push notification |
 | `auth` | Google login, passkeys (via Google), device tokens, API tokens, dev-only password login |
 | `llm` | One gateway for every Gemini call: masking, timeouts, logging, cost tracking |

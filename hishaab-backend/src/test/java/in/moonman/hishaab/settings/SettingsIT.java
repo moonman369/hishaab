@@ -44,7 +44,7 @@ class SettingsIT extends IntegrationTest {
         assertThat(json(response)).isEqualTo(JSON.readTree("""
                 {"scan.cron":"0 0 22 * * *","scan.zone":"Asia/Kolkata","scan.serverDelayMinutes":15,
                  "senders.allowlist":["*"],"match.smsEmailWindowMinutes":180,"ai.categoryConfidenceMin":0.80,
-                 "backfill.days":31}"""));
+                 "backfill.days":31,"investments.horizonDays":45}"""));
     }
 
     @Test

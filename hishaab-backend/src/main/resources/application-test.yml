@@ -1,5 +1,12 @@
 # Integration tests. The datasource comes from Testcontainers (@ServiceConnection).
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 6     # many cached test contexts share one Postgres container
+      minimum-idle: 1
 hishaab:
+  investments:
+    daily-refresh: false     # tests call InvestmentService.refresh(date) explicitly
   processing:
     auto-trigger: false     # tests drive processing explicitly (ProcessingAutoTriggerIT turns it on)
   security:

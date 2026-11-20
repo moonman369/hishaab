@@ -32,6 +32,8 @@ management:
       show-details: never
 
 hishaab:
+  investments:
+    daily-refresh: true      # SPEC-045: materialise instalments + mark missed at 00:05 IST (until SPEC-036's scan)
   processing:
     auto-trigger: true      # R-015-1: process after each SMS upload and at startup
   security:

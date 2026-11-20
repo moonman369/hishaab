@@ -75,6 +75,11 @@ class JdbcSettingsService implements SettingsService {
     }
 
     @Override
+    public int investmentsHorizonDays() {
+        return value(INVESTMENTS_HORIZON_DAYS).intValue();
+    }
+
+    @Override
     public int backfillDays() {
         return value(BACKFILL_DAYS).intValue();
     }

@@ -2,6 +2,7 @@ package in.moonman.hishaab.settings.internal;
 
 import static in.moonman.hishaab.settings.SettingsService.AI_CATEGORY_CONFIDENCE_MIN;
 import static in.moonman.hishaab.settings.SettingsService.BACKFILL_DAYS;
+import static in.moonman.hishaab.settings.SettingsService.INVESTMENTS_HORIZON_DAYS;
 import static in.moonman.hishaab.settings.SettingsService.MATCH_SMS_EMAIL_WINDOW_MINUTES;
 import static in.moonman.hishaab.settings.SettingsService.SCAN_CRON;
 import static in.moonman.hishaab.settings.SettingsService.SCAN_SERVER_DELAY_MINUTES;
@@ -50,6 +51,7 @@ final class SettingDefinitions {
         NORMALISERS.put(MATCH_SMS_EMAIL_WINDOW_MINUTES, v -> intInRange(MATCH_SMS_EMAIL_WINDOW_MINUTES, v, 1, 1440));
         NORMALISERS.put(AI_CATEGORY_CONFIDENCE_MIN, SettingDefinitions::probability);
         NORMALISERS.put(BACKFILL_DAYS, v -> intInRange(BACKFILL_DAYS, v, 1, 365));
+        NORMALISERS.put(INVESTMENTS_HORIZON_DAYS, v -> intInRange(INVESTMENTS_HORIZON_DAYS, v, 7, 400));
     }
 
     private SettingDefinitions() {

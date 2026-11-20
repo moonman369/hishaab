@@ -15,7 +15,9 @@ import org.testcontainers.utility.DockerImageName;
 public class TestcontainersConfiguration {
 
     private static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"));
+            new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"))
+                    // every cached Spring test context has its own pool against this one container
+                    .withCommand("postgres", "-c", "max_connections=300");
 
     @Bean(destroyMethod = "")
     @ServiceConnection

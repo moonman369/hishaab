@@ -18,6 +18,7 @@ public interface SettingsService {
     String MATCH_SMS_EMAIL_WINDOW_MINUTES = "match.smsEmailWindowMinutes";
     String AI_CATEGORY_CONFIDENCE_MIN = "ai.categoryConfidenceMin";
     String BACKFILL_DAYS = "backfill.days";
+    String INVESTMENTS_HORIZON_DAYS = "investments.horizonDays";
 
     /** Spring 6-field cron for the daily scan. */
     String scanCron();
@@ -38,6 +39,9 @@ public interface SettingsService {
     double aiCategoryConfidenceMin();
 
     int backfillDays();
+
+    /** How many days ahead investment instalments are stored (R-045-3). */
+    int investmentsHorizonDays();
 
     /** All settings, keyed by setting name, in a stable order. */
     Map<String, JsonNode> all();

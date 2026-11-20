@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V11) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V12) |
 
 ### 2.5 Global Definition of Done
 
@@ -167,7 +167,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-034 | Overrides & rebuild | 031, 033 | DONE (AC-034-1 for CATEGORY is proven when SPEC-043 adds the category writer; the same mechanism is tested with KIND and NOTE) |
 | | SPEC-035 | Balance check | 031, 033 | TODO |
 | | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
-| 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | TODO |
+| 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | DONE |
 | | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | TODO |
 | 4 API & auth | SPEC-040 | Transactions query | 031 | TODO |
 | | SPEC-041 | Summary | 040 | TODO |
@@ -1147,7 +1147,7 @@ Food (Groceries, Eating out, Delivery), Transport (Fuel, Cab, Public), Shopping,
 
 **Depends on:** 030 (accounts), 034 (overrides)
 
-**Data** — `V12__investments.sql`
+**Data** — built as `V12__investments.sql` (module `invest`). Differences from the sketch below: `match_text` is `JSONB` (list of strings); new column `tracked_from DATE` (R-045-11); the `user_override` changes were already made in `V9`.
 ```sql
 CREATE TABLE investment (
   id            UUID PRIMARY KEY,
@@ -1211,6 +1211,8 @@ Settings (SPEC-001 keys): `investments.horizonDays` = `45`.
 - R-045-7 Missed by date: an instalment with `status=SCHEDULED`, `status_source=AUTO` and `today > due_date + grace_days` (IST) becomes `MISSED`. Evaluated by the daily scan and after generation.
 - R-045-8 Rebuild (R-034-3) regenerates instalments from investments, then reapplies `INSTALMENT_STATUS` overrides by key. An override whose key no longer exists (schedule changed) → review `ORPHAN_OVERRIDE`.
 - R-045-9 `maturity_date` is informational (shown in the UI); it does not create instalments.
+- R-045-11 **No instalments for the distant past:** each investment has `tracked_from = max(start_date, today − backfill.days)`, set when you add it; instalments are generated from `tracked_from`, not from `start_date`. (An old SIP added today would otherwise be a wall of `MISSED` items.)
+- R-045-12 Until SPEC-036's scan exists, a daily job at 00:05 IST (and one run at startup) does R-045-3/R-045-7 (`hishaab.investments.daily-refresh`, off in tests). An account merge moves investments to the surviving account.
 - R-045-10 **Your schedule is the source of truth for instalments** (Q-7): instalments are generated from the schedule whether or not any SMS/email ever arrives, and you can mark any instalment `MARKED_PAID` (or any other status) at any time. This is how SIPs whose bank debit has no template yet are recorded; matching (SPEC-046) only adds automatic confirmation on top.
 
 **Acceptance criteria**
@@ -1231,11 +1233,11 @@ Settings (SPEC-001 keys): `investments.horizonDays` = `45`.
 **Out of scope:** NAV, units, valuation, returns, tax; creating schedules from messages (SPEC-046 only *suggests*).
 
 **Tasks**
-- [ ] Migration
-- [ ] `ScheduleGenerator` (pure) + tests
-- [ ] Investment service + instalment materialiser
-- [ ] Manual status + override + revert
-- [ ] Controllers
+- [x] Migration
+- [x] `ScheduleGenerator` (pure) + tests
+- [x] Investment service + instalment materialiser
+- [x] Manual status + override + revert
+- [x] Controllers
 
 ---
 
@@ -1604,6 +1606,10 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-20 | 034 | Field overrides via `OverrideService` (match): latest edit per field + anchor wins; appliers for NOTE/HIDE/KIND now, CATEGORY in 043, MERGE_WITH/SPLIT/MANUAL_FIELDS in 042. Orphan detection lives in `match` (listens to `ReprocessingCompleted`) and calls `ReviewService.flagUnreplayedAnswers` | `review` cannot depend on `ingest` (cycle) | Claude |
 | 2026-11-20 | 034 | `AuditLog` is a `shared` component written inside each change's transaction | One cross-cutting writer; a rolled-back change leaves no audit row | Claude |
 | 2026-11-20 | 034 | Known edge (accepted): reordering at rebuild (a late-uploaded SMS with an older timestamp) can make an earlier answer moot; it then shows up as an orphan for you to drop, never as a duplicate | Rebuilds are oldest-first by received time; original processing was upload order | Claude |
+| 2026-11-20 | 045 | Instalments start at `tracked_from = max(start_date, today − backfill.days)` (fixed when you add the investment), not at `start_date` | Avoids dozens of meaningless MISSED instalments for an old SIP; older periods can still be marked by hand later if needed | Claude — **Ayan to confirm** |
+| 2026-11-20 | 045 | New module `invest`; `match_text` stored as JSONB; a shared `Clock` bean (`TimeConfig`) so "today" can be fixed in tests; interim daily refresh at 00:05 IST until SPEC-036 | Simple JDBC; deterministic date tests | Claude |
+| 2026-11-20 | 045 | Instalment edits: latest edit wins per `investmentId:dueDate` key; a note alone keeps the automatic status; revert recomputes SCHEDULED/MISSED by date and clears the note | R-045-6 details | Claude |
+| 2026-11-20 | tests | Test Postgres container runs with `max_connections=300` and each test context's pool is capped at 6 | Every cached Spring test context opens its own pool against the single shared container; 13 contexts × 10 exceeded the default 100 | Claude |
 | | | | | |
 
 ---
