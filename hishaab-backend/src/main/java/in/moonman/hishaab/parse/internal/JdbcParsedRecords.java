@@ -47,6 +47,21 @@ class JdbcParsedRecords implements ParsedRecords {
 
     @Override
     @Transactional
+    public UUID saveManual(String rawMessageId, Bank bank, AccountType accountType, ParsedFields f) {
+        UUID id = Ids.newId();
+        jdbc.update("""
+                        INSERT INTO parsed_record (id, raw_message_id, parser, record_type, amount_paise, direction,
+                          account_last4, channel, counterparty_raw, ref_no, txn_time, balance_after_paise, confidence,
+                          bank, account_type)
+                        VALUES (?, ?, 'MANUAL', 'TRANSACTION', ?, ?, ?, ?, ?, ?, ?, ?, 1.0, ?, ?)""",
+                id, rawMessageId, f.amountPaise(), f.direction().name(), f.accountLast4(), f.channel().name(),
+                f.counterpartyRaw(), f.refNo(), OffsetDateTime.ofInstant(f.txnTime(), ZoneOffset.UTC),
+                f.balanceAfterPaise(), bank == null ? null : bank.name(), accountType == null ? null : accountType.name());
+        return id;
+    }
+
+    @Override
+    @Transactional
     public int deleteForRawMessage(String rawMessageId) {
         return jdbc.update("DELETE FROM parsed_record WHERE raw_message_id = ?", rawMessageId);
     }
@@ -62,7 +77,9 @@ class JdbcParsedRecords implements ParsedRecords {
     @Transactional(readOnly = true)
     public Optional<StoredRecord> find(UUID parsedRecordId) {
         return jdbc.query("""
-                        SELECT p.*, r.source, t.bank, t.account_type
+                        SELECT p.id, p.raw_message_id, p.record_type, p.amount_paise, p.direction, p.account_last4,
+                               p.channel, p.counterparty_raw, p.ref_no, p.txn_time, p.balance_after_paise, r.source,
+                               coalesce(t.bank, p.bank) AS bank, coalesce(t.account_type, p.account_type) AS account_type
                         FROM parsed_record p
                         JOIN raw_message r ON r.id = p.raw_message_id
                         LEFT JOIN parse_template t ON t.id = p.template_id AND t.version = p.template_version

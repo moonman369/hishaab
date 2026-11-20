@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V8) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V9) |
 
 ### 2.5 Global Definition of Done
 
@@ -161,9 +161,9 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-015 | Processing orchestrator | 012–014 | DONE |
 | 2 Email (optional) | SPEC-020 | Optional Gmail connection & mail fetcher | 015, 031, 033 | **DEFERRED** (skipped for now by Ayan, 2026-11-18; optional, nothing depends on it) |
 | 3 Match & review | SPEC-030 | Accounts & merchants | 015 | DONE (transaction repoint on merges is proven in SPEC-031, AC-031-11) |
-| | SPEC-031 | Matcher & transactions | 030 | DONE (R-031-5 merge and the `EMAIL_ONLY` ADD/LINK/IGNORE answers land with SPEC-033) |
+| | SPEC-031 | Matcher & transactions | 030 | DONE |
 | | SPEC-032 | Special kinds | 031 | TODO |
-| | SPEC-033 | Review queue | 031 | TODO |
+| | SPEC-033 | Review queue | 031 | DONE (answers are stored as overrides now; SPEC-034 replays them on rebuild) |
 | | SPEC-034 | Overrides & rebuild | 031, 033 | TODO |
 | | SPEC-035 | Balance check | 031, 033 | TODO |
 | | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
@@ -738,7 +738,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
    - 1 candidate and channels equal (or one unknown) → attach, `match_method=WINDOW`.
    - otherwise → **SMS record:** new transaction `status=PENDING` + review `AMBIGUOUS_MATCH` listing candidates; **email record:** no transaction, review `AMBIGUOUS_MATCH` on the record listing candidates.
 - R-031-4 A new transaction copies fields from its first record; later evidence fills **only null** fields (e.g. an email bringing the ref no.), never overwrites.
-- R-031-5 When later evidence adds a `refNo` that makes another `PENDING` transaction's open `AMBIGUOUS_MATCH` resolvable, that review item is `AUTO_CLOSED` and the pair is merged. *(Built with SPEC-033's merge machinery. Until then a ref is never copied onto a transaction when another visible transaction already holds it; the conflict is logged.)*
+- R-031-5 When later evidence adds a `refNo` that makes another `PENDING` transaction's open `AMBIGUOUS_MATCH` resolvable, that review item is `AUTO_CLOSED` and the pair is merged. *(Covered by the ref-first rule: a record carrying a ref always attaches to the transaction already holding it (R-031-1), so the conflict this rule describes cannot arise. As a guard, a ref is never copied onto a transaction when another visible one holds it.)*
 - R-031-6 New transactions start `kind=SPEND` for `DR`, `INCOME` for `CR`; SPEC-032 may change it. Publish `TransactionCreated` / `TransactionUpdated`.
 - R-031-7 Whole match step for one record runs in one DB transaction — the same per-message transaction as classify/parse, under the processing lock (SPEC-015), so matching is serialized and no retry is needed; the unique indexes are the backstop (a violation marks the message `ERROR`, reprocessable).
 - R-031-12 Same `(refNo, direction)` but a **different amount** → no attach and no new transaction; review `AMBIGUOUS_MATCH` on the record (reason `REF_AMOUNT_MISMATCH`) (H-9).
@@ -766,7 +766,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - [x] Migration
 - [x] Matcher service (pure decision function + persistence wrapper)
 - [x] Scenario tests AC-031-1..11 (`MatcherIT`) + decision tests (`MatchDeciderTest`)
-- [ ] AC-031-8 `ADD` answer and R-031-5 merge → SPEC-033
+- [x] AC-031-8 `ADD` answer (built in SPEC-033); R-031-5 covered by the ref-first rule (see §6)
 
 ---
 
@@ -806,7 +806,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 
 **Depends on:** 031
 
-**Data** — `review_item` **already exists** (created by SPEC-015 as `V6__review_item.sql`, with all review types and `dedup_key UNIQUE`); this spec adds the FK to `transaction` and the API. The V6 `type` CHECK and `ReviewService.ReviewType` do **not** yet include `EMAIL_ONLY` and `BALANCE_STALE`: the first spec that opens them (031 / 035) adds them in a new migration. Originally planned as `V9__review.sql`: `review_item` (HLD §4.7) with `transaction_id` nullable, `raw_message_id` nullable, `dedup_key TEXT UNIQUE` (so the same question is never opened twice).
+**Data** — built as `V9__review_answers.sql`: `user_override` (anchor raw message or instalment key, `field`, `value`, `review_item_id`, `revoked_at`) and `parsed_record.parser = 'MANUAL'` + `bank`/`account_type` for manual answers. `review_item` **already exists** (created by SPEC-015 as `V6__review_item.sql`, with all review types and `dedup_key UNIQUE`); this spec adds the FK to `transaction` and the API. The V6 `type` CHECK and `ReviewService.ReviewType` do **not** yet include `EMAIL_ONLY` and `BALANCE_STALE`: the first spec that opens them (031 / 035) adds them in a new migration. Originally planned as `V9__review.sql`: `review_item` (HLD §4.7) with `transaction_id` nullable, `raw_message_id` nullable, `dedup_key TEXT UNIQUE` (so the same question is never opened twice).
 
 **Payload shapes**
 
@@ -829,13 +829,18 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - `POST /api/v1/review/{id}/resolve` `{resolution}`.
 - `POST /api/v1/review/{id}/dismiss`.
 - `POST /api/v1/review/{id}/reopen`.
+- `GET /api/v1/review/{id}`, `GET /api/v1/review/count` → `{open}` (R-033-5).
+- Errors: 400 `INVALID_RESOLUTION` (item stays `OPEN`), 400 `RESOLUTION_NOT_SUPPORTED` (type not answerable yet — dismiss it), 409 `REVIEW_NOT_OPEN`, 409 `UNDO_NOT_SUPPORTED`, 409 `REVIEW_STALE`.
 
 **Rules**
 - R-033-0 Also owns, from SPEC-031: the `EMAIL_ONLY` answers (`ADD` / `LINK` / `IGNORE`, R-031-9, rest of AC-031-8) and the auto-merge of R-031-5.
-- R-033-1 Resolving applies the change **and** writes a `user_override` (SPEC-034) so it survives rebuilds.
+- R-033-1 Resolving applies the change **and** writes a `user_override` (`field = REVIEW_ANSWER`, anchored on the item's raw message, value = `{reviewType, dedupKey, resolution}`) so it survives rebuilds; SPEC-034 replays it. Transaction ids inside answers are stored as the transaction's **anchor raw-message id** (R-034-1), never as UUIDs.
+- R-033-6 Answers are applied by a `ReviewResolver` owned by the module whose data changes (`match`: `AMBIGUOUS_MATCH`, `EMAIL_ONLY`; `ingest`: `UNPARSED`). Types whose specs are not built yet can only be dismissed.
+- R-033-7 `UNPARSED` → `MANUAL` stores your fields as a `MANUAL` parsed record that goes through normal matching (dedup still applies; an email still cannot create a transaction by itself). `IGNORE` sets the message `IGNORED` (`USER_IGNORED`).
+- R-033-8 Reopen: dismissed items always; resolved items only if the answer can be undone (`UNPARSED`/`EMAIL_ONLY` `IGNORE`); the override is revoked. Auto-closed items cannot be reopened.
 - R-033-2 Resolution validated against the type's allowed shapes; invalid → 400.
 - R-033-3 Resolving a `PENDING` transaction's last open item sets it `CONFIRMED`.
-- R-033-4 `dedup_key` per type, e.g. `AMBIGUOUS_MATCH:<txnId>`.
+- R-033-4 `dedup_key` per type, built from the **raw message id** so it is stable across rebuilds: `UNPARSED:<rawId>`, `AMBIGUOUS_MATCH:<rawId>`, `EMAIL_ONLY:<rawId>`.
 - R-033-5 Each open/resolve publishes an event; open count is cheap to query.
 
 **Acceptance criteria**
@@ -843,11 +848,13 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - AC-033-2 `MERGE` resolution → evidence moves, duplicate transaction removed, survivor `CONFIRMED`.
 - AC-033-3 `KEEP_SEPARATE` → both `CONFIRMED`.
 - AC-033-4 Invalid resolution shape → 400, item still `OPEN`.
+- AC-033-5 `EMAIL_ONLY` `ADD` → one `CONFIRMED` transaction with the email as evidence; its SMS arriving later attaches (no duplicate). `LINK` attaches; `IGNORE` can be undone.
+- AC-033-6 `UNPARSED` `MANUAL` → one transaction via normal matching, message `PARSED`; invalid fields → 400, message unchanged.
 
 **Tasks**
-- [ ] Migration
-- [ ] Service + handlers per type
-- [ ] Controller
+- [x] Migration
+- [x] Service + handlers per type
+- [x] Controller
 
 ---
 
@@ -857,11 +864,12 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 
 **Depends on:** 031, 033
 
-**Data** — `V10__overrides_audit.sql`: `user_override` (HLD §4.7) and `audit_log(id, at, actor, entity, entity_id, action, before JSONB, after JSONB)`.
+**Data** — `user_override` **already exists** (SPEC-033, `V9`). This spec adds `audit_log(id, at, actor, entity, entity_id, action, before JSONB, after JSONB)` and the writers for the other override fields.
 
 **Rules**
 - R-034-1 An override is anchored to the **earliest raw message** among the transaction's evidence (`anchor_raw_message_id`), plus `field`, `value`, `created_at`.
-- R-034-2 Override fields: `CATEGORY`, `KIND`, `NOTE`, `HIDE`, `MERGE_WITH` (other anchor), `SPLIT` (parts), `MANUAL_FIELDS`, `INSTALMENT_STATUS`. An `INSTALMENT_STATUS` override is anchored by `instalment_key = <investmentId>:<dueDate>` instead of a raw message (SPEC-045).
+- R-034-7 **Replay of review answers:** when the pipeline would open a question whose `dedup_key` has an active `REVIEW_ANSWER` override, it applies the stored answer instead (translating anchor raw-message ids back to the rebuilt transactions); an answer that no longer fits → `ORPHAN_OVERRIDE`. Until this is built, a reprocess keeps the answered item `RESOLVED` but does not re-apply its effect.
+- R-034-2 Override fields: `REVIEW_ANSWER` (SPEC-033), `CATEGORY`, `KIND`, `NOTE`, `HIDE`, `MERGE_WITH` (other anchor), `SPLIT` (parts), `MANUAL_FIELDS`, `INSTALMENT_STATUS`. An `INSTALMENT_STATUS` override is anchored by `instalment_key = <investmentId>:<dueDate>` instead of a raw message (SPEC-045).
 - R-034-3 `rebuild()`: take the processing lock → delete `transaction_evidence`, `transaction`, `parsed_record`, open non-user review items → reprocess all raw messages oldest-first → apply overrides in `created_at` order.
 - R-034-4 Override whose anchor no longer maps to a transaction after rebuild → review `ORPHAN_OVERRIDE`.
 - R-034-5 Every user change writes `audit_log`.
@@ -1573,6 +1581,13 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-18 | 031 | Same ref + direction but different amount → `AMBIGUOUS_MATCH` review on the record, never an automatic attach | H-9; a ref reused with another amount is suspicious | Claude |
 | 2026-11-18 | 031 | Email records look up accounts without creating them; candidates with a conflicting ref are excluded from window matches; `OTHER` channel counts as "unknown" when checking channel compatibility and when filling empty fields | Makes R-031-9 "an email creates nothing" literal | Claude |
 | 2026-11-18 | 031 | R-031-5 (auto-merge of PENDING pairs) and the `EMAIL_ONLY` answers moved to SPEC-033. Until then a ref is not copied onto a transaction when another visible one holds it | A PENDING pair can only arise after an `EMAIL_ONLY` "ADD" answer, which is SPEC-033 | Claude |
+| 2026-11-18 | 033 | The review module stores every answer as a `REVIEW_ANSWER` user override (anchor = the item's raw message); resolvers only supply the value. `user_override` built now (`V9`), replay in SPEC-034 | R-033-1 needs overrides before SPEC-034; one owner avoids an `ingest` ↔ `match` cycle | Claude |
+| 2026-11-18 | 033 | Dedup keys switched from transaction/record UUIDs to raw-message ids (`AMBIGUOUS_MATCH:<rawId>`, `EMAIL_ONLY:<rawId>`); transactions inside answers are stored as anchor raw-message ids | UUIDs change on every rebuild; stored answers must still find their question | Claude |
+| 2026-11-18 | 033 | Answer handlers (`ReviewResolver`) live in the module whose data they change (`match`, `ingest`); types from unbuilt specs return 400 `RESOLUTION_NOT_SUPPORTED` and can be dismissed. Resolvers are looked up lazily (they depend on `ReviewService`) | Keeps module boundaries; no half-built handlers | Claude |
+| 2026-11-18 | 033 | `UNPARSED` → `MANUAL` creates a `MANUAL` parsed record (new parser value, + `bank`/`account_type` columns) that goes through normal matching | Your fields get the same dedup protection as parsed ones | Claude |
+| 2026-11-18 | 033 | Reopen undoes only answers that can be undone cleanly (`IGNORE`); `ADD`/`MERGE`/`MANUAL` return 409 `UNDO_NOT_SUPPORTED` (use edit/split, SPEC-042) | Undoing a merge or an added transaction needs the edit tools | Claude |
+| 2026-11-18 | 031 | R-031-5 (auto-merge of PENDING pairs) not built: the ref-first rule makes it unreachable (a record with a ref always attaches to the transaction holding it) | No dead code | Claude |
+| 2026-11-18 | tests | Test data tags must come from `UUID.randomUUID()`, not UUIDv7 prefixes (those are timestamp bits and repeat within a minute) | Caused a shared dedup key between two tests | Claude |
 | | | | | |
 
 ---

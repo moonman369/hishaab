@@ -27,6 +27,12 @@ public interface ReviewService {
     /** Deletes still-{@code OPEN} items about this transaction (it is being removed as derived data). */
     int deleteOpenForTransaction(UUID transactionId);
 
+    /** Same, but keeps {@code keepItemId} (the item being answered right now). */
+    int deleteOpenForTransaction(UUID transactionId, UUID keepItemId);
+
+    /** Open items about this transaction, not counting {@code exceptItemId} (R-033-3). */
+    long openCountForTransaction(UUID transactionId, UUID exceptItemId);
+
     /** Deletes every still-{@code OPEN} item tied to a transaction (used by reprocess-all). */
     int deleteOpenForAllTransactions();
 
@@ -35,6 +41,37 @@ public interface ReviewService {
 
     /** Open items of one type, oldest first. */
     List<OpenItem> findOpen(ReviewType type);
+
+    // ---- SPEC-033: the queue -------------------------------------------------------------------------------
+
+    /** Newest first. {@code status}/{@code type} null = any. */
+    List<ReviewItemView> list(ReviewStatus status, ReviewType type, int limit);
+
+    ReviewItemView get(UUID id);
+
+    /** Cheap count for badges (R-033-5). */
+    long openCount();
+
+    /**
+     * R-033-1/2: validates the answer with the type's {@link ReviewResolver}, applies it, writes the override and
+     * marks the item {@code RESOLVED}, all in one transaction. 400 {@code INVALID_RESOLUTION} (item stays OPEN),
+     * 400 {@code RESOLUTION_NOT_SUPPORTED} (type has no resolver yet), 409 {@code REVIEW_NOT_OPEN}.
+     */
+    ReviewItemView resolve(UUID id, Map<String, Object> resolution);
+
+    /** You choose not to answer. 409 {@code REVIEW_NOT_OPEN} unless OPEN. */
+    ReviewItemView dismiss(UUID id);
+
+    /**
+     * Dismissed → OPEN. Resolved → OPEN only if the resolver can undo its answer (409 {@code UNDO_NOT_SUPPORTED}
+     * otherwise); the answer's override is revoked.
+     */
+    ReviewItemView reopen(UUID id);
+
+    record ReviewItemView(UUID id, ReviewType type, ReviewStatus status, Map<String, Object> payload,
+                          Map<String, Object> resolution, String rawMessageId, UUID transactionId,
+                          java.time.Instant createdAt, java.time.Instant resolvedAt) {
+    }
 
     enum ReviewType {
         AMBIGUOUS_MATCH, UNPARSED, LOW_CONFIDENCE, UNKNOWN_CATEGORY, UNKNOWN_KIND, BALANCE_GAP, ORPHAN_OVERRIDE,

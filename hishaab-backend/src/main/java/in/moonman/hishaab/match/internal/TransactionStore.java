@@ -106,6 +106,33 @@ class TransactionStore {
         jdbc.update("UPDATE transaction SET merchant_id = ?, updated_at = now() WHERE id = ?", merchantId, id);
     }
 
+    void setStatus(UUID id, String status) {
+        jdbc.update("UPDATE transaction SET status = ?, updated_at = now() WHERE id = ?", status, id);
+    }
+
+    boolean isPending(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM transaction WHERE id = ? AND status = 'PENDING')", Boolean.class, id));
+    }
+
+    boolean isHidden(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM transaction WHERE id = ? AND status = 'HIDDEN')", Boolean.class, id));
+    }
+
+    void moveEvidence(UUID fromTxnId, UUID intoTxnId) {
+        jdbc.update("UPDATE transaction_evidence SET transaction_id = ? WHERE transaction_id = ?", intoTxnId, fromTxnId);
+    }
+
+    Optional<String> anchorRawMessageId(UUID txnId) {
+        return jdbc.queryForList("""
+                        SELECT r.id FROM transaction_evidence e
+                        JOIN parsed_record p ON p.id = e.parsed_record_id
+                        JOIN raw_message r ON r.id = p.raw_message_id
+                        WHERE e.transaction_id = ? ORDER BY r.received_at, r.id LIMIT 1""",
+                String.class, txnId).stream().findFirst();
+    }
+
     void setChannel(UUID id, Channel channel) {
         jdbc.update("UPDATE transaction SET channel = ?, updated_at = now() WHERE id = ?", channel.name(), id);
     }

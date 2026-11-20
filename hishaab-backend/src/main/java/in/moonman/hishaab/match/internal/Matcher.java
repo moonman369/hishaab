@@ -87,18 +87,18 @@ class Matcher {
             case Create c -> {
                 UUID txnId = create(r, rec, c.pending());
                 if (c.pending()) {
-                    review.open(new OpenReview(ReviewType.AMBIGUOUS_MATCH, "AMBIGUOUS_MATCH:" + txnId,
+                    review.open(new OpenReview(ReviewType.AMBIGUOUS_MATCH, ambiguousKey(r.rawMessageId()),
                             Map.of("transactionId", txnId.toString(), "candidateIds", ids(c.candidateIds())),
                             r.rawMessageId(), txnId));
                 }
                 sweepEmailOnly(txnId); // R-031-10 (Create only happens for SMS)
             }
-            case EmailOnly e -> review.open(new OpenReview(ReviewType.EMAIL_ONLY, emailOnlyKey(r.id()),
+            case EmailOnly e -> review.open(new OpenReview(ReviewType.EMAIL_ONLY, emailOnlyKey(r.rawMessageId()),
                     Map.of("parsedRecordId", r.id().toString(), "rawMessageId", r.rawMessageId(),
                             "candidateIds", List.of()),
                     r.rawMessageId(), null));
             case AmbiguousRecord a -> review.open(new OpenReview(ReviewType.AMBIGUOUS_MATCH,
-                    "AMBIGUOUS_MATCH:record:" + r.id(),
+                    ambiguousKey(r.rawMessageId()),
                     Map.of("parsedRecordId", r.id().toString(), "candidateIds", ids(a.candidateIds()),
                             "reason", a.reason()),
                     r.rawMessageId(), null));
@@ -196,8 +196,95 @@ class Matcher {
         return new Rec(r.source(), f.amountPaise(), f.direction(), accountId, f.channel(), f.refNo(), f.txnTime());
     }
 
-    static String emailOnlyKey(UUID parsedRecordId) {
-        return "EMAIL_ONLY:" + parsedRecordId;
+    /** Dedup keys use the raw message id: stable across rebuilds, so a stored answer can be replayed (SPEC-034). */
+    static String emailOnlyKey(String rawMessageId) {
+        return "EMAIL_ONLY:" + rawMessageId;
+    }
+
+    static String ambiguousKey(String rawMessageId) {
+        return "AMBIGUOUS_MATCH:" + rawMessageId;
+    }
+
+    // ---- operations used by review answers (SPEC-033) -----------------------------------------------------
+
+    StoredRecord record(UUID parsedRecordId) {
+        return parsedRecords.find(parsedRecordId)
+                .orElseThrow(() -> new IllegalStateException("parsed record " + parsedRecordId + " not found"));
+    }
+
+    boolean isMatched(UUID parsedRecordId) {
+        return store.hasEvidence(parsedRecordId);
+    }
+
+    /** Your answer "separate payment" / "add it": a CONFIRMED transaction from the record (MANUAL evidence). */
+    UUID createConfirmedFrom(UUID parsedRecordId) {
+        StoredRecord r = record(parsedRecordId);
+        UUID accountId = accounts.resolve(r.bank(), r.fields().accountLast4(), r.accountType())
+                .map(AccountRef::id).orElse(null); // an explicit answer may create the account
+        ParsedFields f = r.fields();
+        String ref = f.refNo() != null && store.findByRef(f.refNo(), f.direction()).isPresent() ? null : f.refNo();
+        UUID merchantId = f.counterpartyRaw() == null ? null
+                : merchants.resolve(f.counterpartyRaw()).map(MerchantRef::id).orElse(null);
+        UUID txnId = store.insert(f.amountPaise(), f.direction(), f.txnTime(), accountId, merchantId, f.channel(),
+                f.direction() == Direction.DR ? "SPEND" : "INCOME", "CONFIRMED", ref);
+        store.addEvidence(txnId, r.id(), r.source(), Method.MANUAL);
+        events.publishEvent(new TransactionCreated(txnId));
+        return txnId;
+    }
+
+    /** Your answer "this message belongs to that transaction" (MANUAL evidence; fills only empty fields). */
+    void attachManually(UUID parsedRecordId, UUID txnId) {
+        StoredRecord r = record(parsedRecordId);
+        UUID accountId = accounts.find(r.bank(), r.fields().accountLast4()).map(AccountRef::id).orElse(null);
+        attach(txnId, r, rec(r, accountId), Method.MANUAL);
+    }
+
+    /** AC-033-2: moves the evidence of one transaction to another, fills empty fields, deletes the first. */
+    void merge(UUID fromTxnId, UUID intoTxnId, UUID resolvingItemId) {
+        TransactionStore.Txn from = store.get(fromTxnId).orElseThrow();
+        TransactionStore.Txn into = store.get(intoTxnId).orElseThrow();
+        store.moveEvidence(fromTxnId, intoTxnId);
+        String ref = from.cand().refNo();
+        if (ref != null) {
+            store.setRef(fromTxnId, null); // free the (ref, direction) slot before giving it to the survivor
+            if (into.cand().refNo() == null) {
+                store.setRef(intoTxnId, ref);
+            }
+        }
+        if (into.cand().accountId() == null && from.cand().accountId() != null) {
+            store.setAccount(intoTxnId, from.cand().accountId());
+        }
+        if (into.merchantId() == null && from.merchantId() != null) {
+            store.setMerchant(intoTxnId, from.merchantId());
+        }
+        if (into.cand().channel() == Channel.OTHER && from.cand().channel() != Channel.OTHER) {
+            store.setChannel(intoTxnId, from.cand().channel());
+        }
+        review.deleteOpenForTransaction(fromTxnId, resolvingItemId);
+        store.delete(fromTxnId);
+        confirmIfSettled(intoTxnId, resolvingItemId);
+        events.publishEvent(new TransactionUpdated(intoTxnId));
+    }
+
+    /** R-033-3: a PENDING transaction with no other open question becomes CONFIRMED. */
+    void confirmIfSettled(UUID txnId, UUID resolvingItemId) {
+        if (store.isPending(txnId) && review.openCountForTransaction(txnId, resolvingItemId) == 0) {
+            store.setStatus(txnId, "CONFIRMED");
+            events.publishEvent(new TransactionUpdated(txnId));
+        }
+    }
+
+    Optional<TransactionStore.Txn> transaction(UUID txnId) {
+        return store.get(txnId);
+    }
+
+    boolean isHidden(UUID txnId) {
+        return store.isHidden(txnId);
+    }
+
+    /** The earliest raw message among a transaction's evidence: its stable identity across rebuilds (R-034-1). */
+    String anchorOf(UUID txnId) {
+        return store.anchorRawMessageId(txnId).orElse(null);
     }
 
     private static List<String> ids(List<UUID> ids) {

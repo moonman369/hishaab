@@ -63,7 +63,7 @@ class MatcherIT extends IntegrationTest {
         acct = String.valueOf(NEXT_ACCOUNT.getAndIncrement());
         amount = (1000 + ThreadLocalRandom.current().nextInt(90_000)) + "." + String.format("%02d",
                 ThreadLocalRandom.current().nextInt(100));
-        tag = Ids.newId().toString().replace("-", "").substring(0, 10).toUpperCase();
+        tag = UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
         recorder.clear();
     }
 

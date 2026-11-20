@@ -58,7 +58,7 @@ class ProcessingIT extends IntegrationTest {
 
     @BeforeEach
     void setUp() {
-        nonce = Ids.newId().toString().substring(0, 8);
+        nonce = java.util.UUID.randomUUID().toString().substring(0, 8);
         t0 = OffsetDateTime.parse("2026-11-15T10:00:00+05:30").toInstant().toEpochMilli();
         recorder.clear();
     }
