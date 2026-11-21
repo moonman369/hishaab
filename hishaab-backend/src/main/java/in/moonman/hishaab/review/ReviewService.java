@@ -39,6 +39,15 @@ public interface ReviewService {
     /** Marks an open item {@code AUTO_CLOSED} because later data settled it. @return true if it was open */
     boolean autoClose(String dedupKey);
 
+    /**
+     * A question that was answered or dismissed before {@code closedBefore} and is still true is asked again with a
+     * fresh payload (e.g. R-035-7: an account still stale another {@code staleDays} after you acknowledged it).
+     * An item that data auto-closed is reopened whenever the condition is true again.
+     *
+     * @return true if it was reopened
+     */
+    boolean reopenIfClosedBefore(String dedupKey, java.time.Instant closedBefore, Map<String, Object> payload);
+
     /** Open items of one type, oldest first. */
     List<OpenItem> findOpen(ReviewType type);
 

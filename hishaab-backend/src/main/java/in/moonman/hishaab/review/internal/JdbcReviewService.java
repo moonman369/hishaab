@@ -165,6 +165,22 @@ class JdbcReviewService implements ReviewService {
 
     @Override
     @Transactional
+    public boolean reopenIfClosedBefore(String dedupKey, java.time.Instant closedBefore, Map<String, Object> payload) {
+        List<ReviewItemView> items = jdbc.query("SELECT " + COLUMNS + " FROM review_item WHERE dedup_key = ? "
+                + "AND (status = 'AUTO_CLOSED' OR status IN ('RESOLVED', 'DISMISSED') AND resolved_at < ?) FOR UPDATE", this::view, dedupKey,
+                utc(closedBefore));
+        if (items.isEmpty()) {
+            return false;
+        }
+        ReviewItemView item = items.getFirst();
+        jdbc.update("UPDATE review_item SET payload = ?::jsonb WHERE id = ?", json.writeValueAsString(payload), item.id());
+        reopenWithoutAnswer(item, "STILL_TRUE");
+        log.info("event=review_reopened type={} dedupKey={}", item.type(), dedupKey);
+        return true;
+    }
+
+    @Override
+    @Transactional
     public boolean openOrphan(UUID overrideId, String anchorRawMessageId, String field, String detail, String reason) {
         Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("overrideId", overrideId.toString());

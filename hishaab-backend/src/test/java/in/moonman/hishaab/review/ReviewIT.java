@@ -254,8 +254,8 @@ class ReviewIT extends IntegrationTest {
 
     @Test
     void typeWithoutAResolverYetCanOnlyBeDismissed() {
-        String key = "BALANCE_GAP:test:" + tag;
-        review.open(new OpenReview(ReviewType.BALANCE_GAP, key, Map.of("note", "test"), null, null));
+        String key = "LOW_CONFIDENCE:test:" + tag; // still no resolver (LLM parsing is a later spec)
+        review.open(new OpenReview(ReviewType.LOW_CONFIDENCE, key, Map.of("note", "test"), null, null));
         UUID id = jdbc.queryForObject("SELECT id FROM review_item WHERE dedup_key = ?", UUID.class, key);
 
         HttpResponse<String> response = resolveCall(id, "{\"action\":\"ACK\"}");

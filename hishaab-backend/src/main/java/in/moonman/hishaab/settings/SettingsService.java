@@ -18,6 +18,7 @@ public interface SettingsService {
     String MATCH_SMS_EMAIL_WINDOW_MINUTES = "match.smsEmailWindowMinutes";
     String AI_CATEGORY_CONFIDENCE_MIN = "ai.categoryConfidenceMin";
     String BACKFILL_DAYS = "backfill.days";
+    String BALANCE_STALE_DAYS = "balance.staleDays";
     String INVESTMENTS_HORIZON_DAYS = "investments.horizonDays";
     String INVESTMENTS_WINDOW_DAYS_BEFORE = "investments.windowDaysBefore";
     String INVESTMENTS_WINDOW_DAYS_AFTER = "investments.windowDaysAfter";
@@ -43,6 +44,9 @@ public interface SettingsService {
     double aiCategoryConfidenceMin();
 
     int backfillDays();
+
+    /** SPEC-035 R-035-7: a savings account with no balance-bearing SMS for this many days is stale. */
+    int balanceStaleDays();
 
     /** How many days ahead investment instalments are stored (R-045-3). */
     int investmentsHorizonDays();

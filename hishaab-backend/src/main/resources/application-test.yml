@@ -5,6 +5,8 @@ spring:
       maximum-pool-size: 6     # many cached test contexts share one Postgres container
       minimum-idle: 1
 hishaab:
+  balance:
+    check-after-processing: false
   investments:
     daily-refresh: false     # tests call InvestmentService.refresh(date) explicitly
   processing:

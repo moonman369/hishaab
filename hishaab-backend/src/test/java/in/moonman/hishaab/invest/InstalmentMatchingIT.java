@@ -7,6 +7,7 @@ import in.moonman.hishaab.ingest.SmsId;
 import in.moonman.hishaab.match.AccountService;
 import in.moonman.hishaab.parse.ParsedMessage.AccountType;
 import in.moonman.hishaab.parse.ParsedMessage.Bank;
+import in.moonman.hishaab.support.FixedClock;
 import in.moonman.hishaab.support.IntegrationTest;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -34,7 +35,7 @@ import tools.jackson.databind.JsonNode;
  * fictional funds and folios (HLD D-25). Each test uses a fresh SBI account (78xx–79xx), a random amount, and only
  * its own investments are active, so tests cannot match each other's messages.
  */
-@Import(InvestmentIT.FixedClock.class)
+@Import(FixedClock.class)
 class InstalmentMatchingIT extends IntegrationTest {
 
     private static final AtomicInteger NEXT = new AtomicInteger(7800 + ThreadLocalRandom.current().nextInt(150));

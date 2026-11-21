@@ -2,6 +2,7 @@ package in.moonman.hishaab.match.internal;
 
 import in.moonman.hishaab.match.AccountMerged;
 import in.moonman.hishaab.match.AccountService;
+import in.moonman.hishaab.match.BalanceCheck;
 import in.moonman.hishaab.parse.ParsedMessage.AccountType;
 import in.moonman.hishaab.parse.ParsedMessage.Bank;
 import in.moonman.hishaab.shared.ApiException;
@@ -16,6 +17,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -32,11 +34,15 @@ class JdbcAccountService implements AccountService {
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
+    /** Lazy: the balance check reaches the review module, whose resolvers need accounts. */
+    private final ObjectProvider<BalanceCheck> balanceCheck;
 
-    JdbcAccountService(JdbcTemplate jdbc, ApplicationEventPublisher events, AuditLog audit) {
+    JdbcAccountService(JdbcTemplate jdbc, ApplicationEventPublisher events, AuditLog audit,
+                       ObjectProvider<BalanceCheck> balanceCheck) {
         this.jdbc = jdbc;
         this.events = events;
         this.audit = audit;
+        this.balanceCheck = balanceCheck;
     }
 
     @Override
@@ -104,11 +110,15 @@ class JdbcAccountService implements AccountService {
                 .stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey,
                         Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
+        Map<UUID, BalanceCheck.AccountStatus> balances = balanceCheck.getObject().statuses().stream()
+                .collect(Collectors.toMap(BalanceCheck.AccountStatus::accountId, x -> x));
         return jdbc.query("SELECT * FROM account ORDER BY bank, type, last4", (rs, n) -> {
             UUID id = rs.getObject("id", UUID.class);
+            BalanceCheck.AccountStatus balance = balances.get(id); // savings accounts only (R-035-6)
             return new AccountView(id, Bank.valueOf(rs.getString("bank")), AccountType.valueOf(rs.getString("type")),
                     rs.getString("last4"), rs.getString("nickname"),
-                    rs.getObject("created_at", OffsetDateTime.class).toInstant(), aliases.getOrDefault(id, List.of()));
+                    rs.getObject("created_at", OffsetDateTime.class).toInstant(), aliases.getOrDefault(id, List.of()),
+                    balance == null ? null : balance.status(), balance == null ? null : balance.lastBalanceAt());
         });
     }
 

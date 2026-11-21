@@ -104,6 +104,11 @@ class JdbcSettingsService implements SettingsService {
     }
 
     @Override
+    public int balanceStaleDays() {
+        return value(BALANCE_STALE_DAYS).intValue();
+    }
+
+    @Override
     public int backfillDays() {
         return value(BACKFILL_DAYS).intValue();
     }

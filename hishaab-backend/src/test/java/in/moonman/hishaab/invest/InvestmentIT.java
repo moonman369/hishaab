@@ -6,13 +6,11 @@ import in.moonman.hishaab.ingest.ProcessingService;
 import in.moonman.hishaab.match.AccountService;
 import in.moonman.hishaab.parse.ParsedMessage.AccountType;
 import in.moonman.hishaab.parse.ParsedMessage.Bank;
+import in.moonman.hishaab.support.FixedClock;
 import in.moonman.hishaab.support.IntegrationTest;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,17 +18,14 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import tools.jackson.databind.JsonNode;
 
 /**
  * SPEC-045 through the API, with "today" fixed at 2026-11-18 (IST) so date rules are deterministic.
  * Investment names carry a random tag; instalment assertions only look at this test's investment.
  */
-@Import(InvestmentIT.FixedClock.class)
+@Import(FixedClock.class)
 class InvestmentIT extends IntegrationTest {
 
     static final LocalDate TODAY = LocalDate.of(2026, 11, 18);
@@ -260,14 +255,5 @@ class InvestmentIT extends IntegrationTest {
     private long expectedOf(UUID investmentId, String due) {
         return jdbc.queryForObject("SELECT expected_paise FROM instalment WHERE investment_id = ? AND due_date = ?::date",
                 Long.class, investmentId, due);
-    }
-
-    @TestConfiguration
-    static class FixedClock {
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-11-18T04:30:00Z"), ZoneOffset.UTC); // 10:00 IST
-        }
     }
 }

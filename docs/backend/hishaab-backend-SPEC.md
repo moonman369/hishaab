@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V13) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V15) |
 
 ### 2.5 Global Definition of Done
 
@@ -165,11 +165,11 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-032 | Special kinds | 031 | DONE |
 | | SPEC-033 | Review queue | 031 | DONE |
 | | SPEC-034 | Overrides & rebuild | 031, 033 | DONE (AC-034-1 for CATEGORY is proven when SPEC-043 adds the category writer; the same mechanism is tested with KIND and NOTE) |
-| | SPEC-035 | Balance check | 031, 033 | TODO |
+| | SPEC-035 | Balance check | 031, 033 | DONE (scan step + AC-035-7 → 036, ADD_MANUAL → 042) |
 | | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
 | 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | DONE |
 | | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE (investedPaise → 041, report lines → 036) |
-| 4 API & auth | SPEC-040 | Transactions query | 031 | TODO |
+| 4 API & auth | SPEC-040 | Transactions query | 031 | DONE (category descendants + names → 043) |
 | | SPEC-041 | Summary | 040 | TODO |
 | | SPEC-042 | Edit, split, merge | 034 | TODO |
 | | SPEC-043 | Categories & rules CRUD | 031 | TODO |
@@ -910,6 +910,15 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - R-035-7 **Stale balance:** a savings account that has transactions but whose newest balance-bearing transaction is older than `balance.staleDays` (default 14; new setting added by this spec), or which has none at all for that long → review `BALANCE_STALE` (dedup key `BALANCE_STALE:<accountId>`). Auto-closes when a balance-bearing SMS arrives. Accounts with no transactions in the period are not flagged.
 - R-035-8 Each account exposes its check status (`OK`, `GAP`, `STALE`) and the date of its last balance-bearing SMS (Accounts screen, scan report).
 
+- R-035-9 **As built:**
+  - `V14__balance_check.sql` seeds `balance.staleDays` (1–90).
+  - Public `match.BalanceCheck` exposes `run()` (the result counts accounts, gaps found/opened/closed and stale accounts) and `statuses()`. `AccountView` gains `balanceStatus` (null for cards) and `lastBalanceAt`.
+  - Status is `GAP` when an open `BALANCE_GAP` exists for the account, else `STALE` when an open `BALANCE_STALE` exists, else `OK`.
+  - Gap dedup key: `BALANCE_GAP:<accountId>:<anchor A>:<anchor B>`, using the stable raw-message ids. The payload adds `fromRawMessageId`/`toRawMessageId`. Each pair is checked starting from the balance the bank printed, so one misread balance gives two gaps, not a cascade.
+  - Transactions are ordered by `txn_time`, then by their first message's `received_at`. When a transaction has several evidence messages with balances, the SMS balance wins.
+  - Answers: `{action:"ACK"}` for both types; no override is stored, because the items are about accounts, not messages, and rebuilds do not delete them. An acknowledged or dismissed stale item reopens when the account is still stale `staleDays` after the answer. An auto-closed one reopens whenever it is stale again. `ADD_MANUAL` comes with manual transactions (SPEC-042).
+  - Until SPEC-036, the check runs after every processing run, reprocess and rebuild (`ingest.ProcessingRunCompleted`; `hishaab.balance.check-after-processing`, off in tests). A failure is logged and never undoes processing.
+
 **Acceptance criteria**
 - AC-035-1 Balances 10,000 → (−450) → 9,550 → no gap.
 - AC-035-2 Balances 10,000 → (−450) → 9,000 → `BALANCE_GAP` expected 9,550 actual 9,000.
@@ -917,10 +926,10 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - AC-035-4 Savings account with transactions but last balance SMS 20 days ago, `staleDays` 14 → one `BALANCE_STALE`; scanning again → still one.
 - AC-035-5 A balance-bearing SMS then arrives → the `BALANCE_STALE` item is `AUTO_CLOSED`, status `OK`.
 - AC-035-6 A credit-card account never gets `BALANCE_GAP` or `BALANCE_STALE`.
-- AC-035-7 With email off, every scan records that the balance check ran (scan step result), whatever else failed.
+- AC-035-7 *(deferred to SPEC-036 — needs the scan run record)* With email off, every scan records that the balance check ran (scan step result), whatever else failed.
 
 **Tasks**
-- [ ] Checker + tests
+- [x] Checker + tests (`BalanceGapsTest`, `BalanceCheckIT`)
 
 ---
 
@@ -1007,16 +1016,29 @@ Response:
 - R-040-3 Indexes: `(txn_time desc, id)`, `(amount_paise, id)`, `(category_id)`, `(merchant_id)`, `(account_id)`, trigram index for `q` if `pg_trgm` is available (record decision).
 - R-040-4 Filter object shape matches `packages/core` in the UI (same names).
 
+- R-040-5 **As built:**
+  - Module `query` (read side). Public `TransactionQuery` with `list(Filter, Sort, limit, cursor)` and `get(id)`. Plain native SQL from a small pure builder (`TransactionSql`); every value is a bind parameter.
+  - Migration `V15__transaction_query_indexes.sql`: `(amount_paise, id)`, `category_id`, `merchant_id`, `account_id`, and `review_item(transaction_id)` for `openReviewCount`.
+  - `pg_trgm`: the migration tries `CREATE EXTENSION IF NOT EXISTS pg_trgm` and, if that works, adds GIN trigram indexes on `merchant.name` and `transaction.note`. Without the extension (no privilege), `q` still works as plain `ILIKE`.
+  - Cursor = base64url of `<SORT>|<sort value>` + `id`. A cursor from another sort → 400 `INVALID_CURSOR`. The merchant sort key is `lower(coalesce(merchant.name, ''))`, so transactions without a merchant come first. Times keep microseconds.
+  - Multi-valued params accept repeats or commas (`kind=SPEND&kind=INCOME` or `kind=SPEND,INCOME`); `sort`/`source`/`channel` are case-insensitive. A bad value → 400 `VALIDATION_FAILED`.
+  - `source`: `SMS` = SMS evidence only, `EMAIL` = email evidence only, `BOTH` = both.
+  - `q` matches merchant name or note case-insensitively, or a part of the ref number; `%`/`_` are taken literally.
+  - Times are written in IST with offset (`…+05:30`).
+  - Detail: `evidence[]` = `rawMessageId, source, sender, receivedAt, body, matchMethod, templateId`; `history[]` = audit rows for the transaction and for review items about it; `linkedTxn`; `note`.
+  - Until SPEC-043, `categoryId` matches exact ids and `category.name` is null.
+  - R-040-4: the parameter names above are the contract; the UI (`packages/core`, not written yet) must use them.
+
 **Acceptance criteria**
 - AC-040-1 Seed 500 txns; paging through with `limit=50` returns all 500 exactly once in order, for each sort.
-- AC-040-2 `categoryId=Food` includes `Food → Groceries` transactions.
+- AC-040-2 *(deferred to SPEC-043 — needs the category tree; exact-id filtering is tested now)* `categoryId=Food` includes `Food → Groceries` transactions.
 - AC-040-3 Default `status` excludes `HIDDEN`.
 - AC-040-4 Detail endpoint returns all evidence with raw bodies.
 
 **Tasks**
-- [ ] Query builder (JPA Criteria or jOOQ-free native SQL builder — record choice)
-- [ ] Indexes migration
-- [ ] Controllers + tests
+- [x] Query builder — native SQL builder (`TransactionSql`), recorded in §6
+- [x] Indexes migration
+- [x] Controllers + tests (`TransactionSqlTest`, `TransactionQueryIT`)
 
 ---
 
@@ -1624,6 +1646,15 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-20 | 046 | A schedule created from a message is tracked from the message date even if older than `backfill.days` | Otherwise its own instalment would not exist and the debit could never be linked | Claude |
 | 2026-11-20 | 046 | Not built: re-matching old unmatched debits when you add an investment by hand; un-marking an `INVESTMENT` transaction that survives a single-message reprocess without its instalment evidence | Edge cases; the suggestion flow and full rebuild cover the common paths | Claude |
 | 2026-11-20 | tests | ITs that create investments deactivate them afterwards | Matching runs against all active investments in the shared test database | Claude |
+| 2026-11-21 | 035 | Gaps are keyed by the two anchor messages and checked pairwise from each printed balance; account status comes from open review items; `ACK` stores no override | Keys survive rebuilds; one misread balance does not flag every later pair; balance items are about accounts, not messages | Claude |
+| 2026-11-21 | 035 | Until SPEC-036 the check runs after each processing run / reprocess / rebuild (flag `hishaab.balance.check-after-processing`, off in tests) | R-035-4 needs a scan that does not exist yet | Claude |
+| 2026-11-21 | 035 | Only the Axis savings card-debit SMS prints a balance today, so gap checks only bite where such SMS exist; the other savings messages count in the sums | Templates capture `bal` only where the bank prints it | Claude |
+| 2026-11-21 | tests | Fixed test clock moved to `support.FixedClock`, shared by InvestmentIT, InstalmentMatchingIT and BalanceCheckIT (one cached context); ReviewIT's "type without a resolver" example is now `LOW_CONFIDENCE` | `BALANCE_GAP` now has a resolver | Claude |
+| 2026-11-21 | 040 | Transaction list = hand-written native SQL with a small pure builder and keyset cursors; no JPA Criteria, no jOOQ | Matches the JdbcTemplate style of the codebase; no new dependency (H-7); every filter stays in SQL (R-040-1) | Claude |
+| 2026-11-21 | 040 | `pg_trgm` is installed by the migration when permitted, with trigram indexes on merchant name and note; otherwise `q` is plain `ILIKE` | The official Postgres image ships the extension; a managed DB without the privilege still migrates | Claude |
+| 2026-11-21 | 040 | `source=SMS`/`EMAIL` mean *only* that source; `BOTH` means both | Lets you find email-only and SMS-only transactions separately | Claude |
+| 2026-11-21 | 040 | `categoryId` matches exact ids and categories have no names until SPEC-043 builds the tree | No `category` table yet | Claude |
+| 2026-11-21 | 040 | Times in API responses are IST with offset via `query.IstDateTimeSerializer` | Jackson 3 normalises `OffsetDateTime` to UTC by default; the SPEC example shows `+05:30` | Claude |
 | | | | | |
 
 ---

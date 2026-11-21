@@ -32,6 +32,8 @@ management:
       show-details: never
 
 hishaab:
+  balance:
+    check-after-processing: true      # R-035-4: balance check after each processing run (until SPEC-036)
   investments:
     daily-refresh: true      # SPEC-045: materialise instalments + mark missed at 00:05 IST (until SPEC-036's scan)
   processing:

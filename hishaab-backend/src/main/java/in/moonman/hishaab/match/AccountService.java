@@ -41,8 +41,12 @@ public interface AccountService {
     record AccountRef(UUID id, Bank bank, AccountType type, String nickname, boolean created) {
     }
 
+    /**
+     * @param balanceStatus R-035-8 balance check status; null for credit cards (they print a limit, not a balance)
+     * @param lastBalanceAt newest transaction with a printed balance, or null
+     */
     record AccountView(UUID id, Bank bank, AccountType type, String last4, String nickname, Instant createdAt,
-                       List<AliasView> aliases) {
+                       List<AliasView> aliases, BalanceCheck.Status balanceStatus, Instant lastBalanceAt) {
     }
 
     record AliasView(UUID id, String last4, AliasKind kind) {
