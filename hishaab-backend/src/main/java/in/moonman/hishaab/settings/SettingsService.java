@@ -19,6 +19,10 @@ public interface SettingsService {
     String AI_CATEGORY_CONFIDENCE_MIN = "ai.categoryConfidenceMin";
     String BACKFILL_DAYS = "backfill.days";
     String INVESTMENTS_HORIZON_DAYS = "investments.horizonDays";
+    String INVESTMENTS_WINDOW_DAYS_BEFORE = "investments.windowDaysBefore";
+    String INVESTMENTS_WINDOW_DAYS_AFTER = "investments.windowDaysAfter";
+    String INVESTMENTS_AMC_TOLERANCE_PPM = "investments.amcTolerancePpm";
+    String INVESTMENTS_SIP_HINTS = "investments.sipHints";
 
     /** Spring 6-field cron for the daily scan. */
     String scanCron();
@@ -42,6 +46,18 @@ public interface SettingsService {
 
     /** How many days ahead investment instalments are stored (R-045-3). */
     int investmentsHorizonDays();
+
+    /** SPEC-046: a message may confirm an instalment due up to this many days after it. */
+    int investmentsWindowDaysBefore();
+
+    /** SPEC-046: ... or up to this many days before it (debits and allotments are often late). */
+    int investmentsWindowDaysAfter();
+
+    /** SPEC-046 R-046-3: how far below the instalment a fund-house allotment may be (stamp duty), in ppm. */
+    int investmentsAmcTolerancePpm();
+
+    /** SPEC-046 R-046-7: words that make an unmatched debit look like an investment. */
+    List<String> investmentsSipHints();
 
     /** All settings, keyed by setting name, in a stable order. */
     Map<String, JsonNode> all();

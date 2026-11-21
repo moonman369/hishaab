@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,6 +41,7 @@ class MatchListeners {
 
     /** SPEC-032: special kinds, in the same transaction that created the transaction. */
     @EventListener
+    @Order(100) // before SPEC-046's instalment matching (@Order(200))
     void on(TransactionCreated event) {
         kindDetector.detect(event.transactionId());
     }

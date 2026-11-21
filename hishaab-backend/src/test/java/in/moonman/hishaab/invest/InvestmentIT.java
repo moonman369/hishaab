@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -42,6 +43,12 @@ class InvestmentIT extends IntegrationTest {
 
     @Autowired
     ProcessingService processing;
+
+    /** SPEC-046 matches every message against active investments: leave none behind for other test classes. */
+    @AfterEach
+    void deactivateInvestments() {
+        jdbc.update("UPDATE investment SET active = false WHERE active");
+    }
 
     @Test
     void createReturnsTheInvestmentAndItsNextSixDueDates() {

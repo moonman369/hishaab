@@ -4,6 +4,7 @@ import in.moonman.hishaab.classify.Classification;
 import in.moonman.hishaab.classify.ClassifyService;
 import in.moonman.hishaab.classify.MessageClass;
 import in.moonman.hishaab.classify.MessageClassified;
+import in.moonman.hishaab.ingest.MessageFailed;
 import in.moonman.hishaab.parse.ParseService;
 import in.moonman.hishaab.parse.ParsedMessage;
 import in.moonman.hishaab.parse.ParsedMessage.RecordType;
@@ -82,7 +83,11 @@ class MessageProcessor {
 
         if (c.rawStatus() != RawStatus.CLASSIFIED) { // IGNORED or FAILED, with the class as reason (R-012-4)
             setStatus(raw.id(), c.rawStatus(), c.ignoreReason());
-            return c.rawStatus() == RawStatus.FAILED ? Outcome.FAILED : Outcome.IGNORED;
+            if (c.rawStatus() == RawStatus.FAILED) {
+                events.publishEvent(new MessageFailed(raw.id())); // SPEC-046: a failed SIP debit
+                return Outcome.FAILED;
+            }
+            return Outcome.IGNORED;
         }
 
         if (c.messageClass() == MessageClass.UNKNOWN) {

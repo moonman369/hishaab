@@ -75,6 +75,30 @@ class JdbcSettingsService implements SettingsService {
     }
 
     @Override
+    public int investmentsWindowDaysBefore() {
+        return value(INVESTMENTS_WINDOW_DAYS_BEFORE).intValue();
+    }
+
+    @Override
+    public int investmentsWindowDaysAfter() {
+        return value(INVESTMENTS_WINDOW_DAYS_AFTER).intValue();
+    }
+
+    @Override
+    public int investmentsAmcTolerancePpm() {
+        return value(INVESTMENTS_AMC_TOLERANCE_PPM).intValue();
+    }
+
+    @Override
+    public List<String> investmentsSipHints() {
+        List<String> hints = new ArrayList<>();
+        for (JsonNode entry : value(INVESTMENTS_SIP_HINTS)) {
+            hints.add(entry.stringValue());
+        }
+        return Collections.unmodifiableList(hints);
+    }
+
+    @Override
     public int investmentsHorizonDays() {
         return value(INVESTMENTS_HORIZON_DAYS).intValue();
     }

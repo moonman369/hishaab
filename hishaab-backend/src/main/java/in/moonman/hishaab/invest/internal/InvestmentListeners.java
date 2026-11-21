@@ -1,8 +1,14 @@
 package in.moonman.hishaab.invest.internal;
 
+import in.moonman.hishaab.ingest.MessageFailed;
 import in.moonman.hishaab.ingest.ReprocessingCompleted;
+import in.moonman.hishaab.ingest.ReprocessingRequested;
 import in.moonman.hishaab.invest.InvestmentService;
 import in.moonman.hishaab.match.AccountMerged;
+import in.moonman.hishaab.match.TransactionCreated;
+import in.moonman.hishaab.match.TransactionUpdated;
+import in.moonman.hishaab.parse.ParsedMessage.RecordType;
+import in.moonman.hishaab.parse.RecordParsed;
 import in.moonman.hishaab.review.ReviewService;
 import java.time.LocalDate;
 import java.util.List;
@@ -13,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -27,11 +34,14 @@ class InvestmentListeners {
     private final JsonMapper json;
     private final JdbcInvestmentService investments;
     private final ReviewService review;
+    private final InstalmentMatching matching;
     private final boolean dailyRefresh;
 
     InvestmentListeners(JdbcTemplate jdbc, JsonMapper json, JdbcInvestmentService investments, ReviewService review,
+                        InstalmentMatching matching,
                         @Value("${hishaab.investments.daily-refresh:true}") boolean dailyRefresh) {
         this.jdbc = jdbc;
+        this.matching = matching;
         this.json = json;
         this.investments = investments;
         this.review = review;
@@ -45,6 +55,43 @@ class InvestmentListeners {
                 event.intoAccountId(), event.fromAccountId());
     }
 
+    // ---- SPEC-046: evidence, inside the processing transaction -------------------------------------------
+
+    /** After the kind rules (SPEC-032 listener is {@code @Order(100)}): transfers and card payments are not SIPs. */
+    @EventListener
+    @Order(200)
+    void on(TransactionCreated event) {
+        matching.forTransaction(event.transactionId()).ifPresent(s -> matching.run(s, null));
+    }
+
+    @EventListener
+    @Order(200)
+    void on(TransactionUpdated event) {
+        matching.forTransaction(event.transactionId()).ifPresent(s -> matching.run(s, null));
+    }
+
+    @EventListener
+    void on(RecordParsed event) {
+        if (event.recordType() == RecordType.INVESTMENT_CONFIRMATION) {
+            matching.forAllotment(event.parsedRecordId()).ifPresent(s -> matching.run(s, null));
+        }
+    }
+
+    @EventListener
+    void on(MessageFailed event) {
+        matching.forFailed(event.rawMessageId()).ifPresent(s -> matching.run(s, null));
+    }
+
+    /** R-046-11: evidence and automatic statuses are derived. */
+    @EventListener
+    void on(ReprocessingRequested event) {
+        if (event.all()) {
+            matching.clearAll();
+        } else {
+            matching.clearFor(event.rawMessageId());
+        }
+    }
+
     /**
      * R-045-8: after a full rebuild, instalments are refreshed and every status you set is re-applied by its key
      * ({@code investmentId:dueDate}); a key with no instalment any more → {@code ORPHAN_OVERRIDE}.
@@ -52,8 +99,9 @@ class InvestmentListeners {
     @EventListener
     @SuppressWarnings("unchecked")
     void on(ReprocessingCompleted event) {
+        matching.recomputeOrphaned(); // statuses whose evidence went with a reprocessed message
         if (!event.all()) {
-            return; // instalments do not depend on any single message
+            return; // the schedule itself does not depend on any single message
         }
         investments.refresh(investments.today());
         for (Map<String, Object> o : jdbc.queryForList("""

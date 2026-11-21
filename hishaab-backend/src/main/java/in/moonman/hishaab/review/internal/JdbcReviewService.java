@@ -149,7 +149,8 @@ class JdbcReviewService implements ReviewService {
         List<Map<String, Object>> stale = jdbc.queryForList("""
                 SELECT o.id, o.anchor_raw_message_id, o.value::text AS value FROM user_override o
                 WHERE o.field = 'REVIEW_ANSWER' AND o.revoked_at IS NULL AND o.created_at < ?
-                  AND (o.last_replayed_at IS NULL OR o.last_replayed_at < ?)""",
+                  AND (o.last_replayed_at IS NULL OR o.last_replayed_at < ?)
+                  AND COALESCE(o.value #>> '{resolution,permanent}', 'false') <> 'true'""",
                 utc(rebuildStartedAt), utc(rebuildStartedAt));
         int flagged = 0;
         for (Map<String, Object> o : stale) {

@@ -2,7 +2,11 @@ package in.moonman.hishaab.settings.internal;
 
 import static in.moonman.hishaab.settings.SettingsService.AI_CATEGORY_CONFIDENCE_MIN;
 import static in.moonman.hishaab.settings.SettingsService.BACKFILL_DAYS;
+import static in.moonman.hishaab.settings.SettingsService.INVESTMENTS_AMC_TOLERANCE_PPM;
 import static in.moonman.hishaab.settings.SettingsService.INVESTMENTS_HORIZON_DAYS;
+import static in.moonman.hishaab.settings.SettingsService.INVESTMENTS_SIP_HINTS;
+import static in.moonman.hishaab.settings.SettingsService.INVESTMENTS_WINDOW_DAYS_AFTER;
+import static in.moonman.hishaab.settings.SettingsService.INVESTMENTS_WINDOW_DAYS_BEFORE;
 import static in.moonman.hishaab.settings.SettingsService.MATCH_SMS_EMAIL_WINDOW_MINUTES;
 import static in.moonman.hishaab.settings.SettingsService.SCAN_CRON;
 import static in.moonman.hishaab.settings.SettingsService.SCAN_SERVER_DELAY_MINUTES;
@@ -52,6 +56,10 @@ final class SettingDefinitions {
         NORMALISERS.put(AI_CATEGORY_CONFIDENCE_MIN, SettingDefinitions::probability);
         NORMALISERS.put(BACKFILL_DAYS, v -> intInRange(BACKFILL_DAYS, v, 1, 365));
         NORMALISERS.put(INVESTMENTS_HORIZON_DAYS, v -> intInRange(INVESTMENTS_HORIZON_DAYS, v, 7, 400));
+        NORMALISERS.put(INVESTMENTS_WINDOW_DAYS_BEFORE, v -> intInRange(INVESTMENTS_WINDOW_DAYS_BEFORE, v, 0, 10));
+        NORMALISERS.put(INVESTMENTS_WINDOW_DAYS_AFTER, v -> intInRange(INVESTMENTS_WINDOW_DAYS_AFTER, v, 0, 15));
+        NORMALISERS.put(INVESTMENTS_AMC_TOLERANCE_PPM, v -> intInRange(INVESTMENTS_AMC_TOLERANCE_PPM, v, 0, 10_000));
+        NORMALISERS.put(INVESTMENTS_SIP_HINTS, SettingDefinitions::sipHints);
     }
 
     private SettingDefinitions() {
@@ -121,6 +129,24 @@ final class SettingDefinitions {
         }
         ArrayNode result = NODES.arrayNode();
         parts.forEach(result::add);
+        return result;
+    }
+
+    /** 1-30 words or phrases of 2-40 characters; uppercased, duplicates collapse. */
+    private static JsonNode sipHints(JsonNode value) {
+        if (!value.isArray() || value.isEmpty() || value.size() > 30) {
+            throw invalid(INVESTMENTS_SIP_HINTS, "must be a list of 1-30 words");
+        }
+        Set<String> hints = new LinkedHashSet<>();
+        for (JsonNode entry : value) {
+            String hint = entry.isString() ? entry.stringValue().strip().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT) : "";
+            if (hint.length() < 2 || hint.length() > 40) {
+                throw invalid(INVESTMENTS_SIP_HINTS, "entries must be 2-40 characters");
+            }
+            hints.add(hint);
+        }
+        ArrayNode result = NODES.arrayNode();
+        hints.forEach(result::add);
         return result;
     }
 

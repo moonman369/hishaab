@@ -56,7 +56,9 @@ public interface ReviewService {
 
     /**
      * After a full rebuild (SPEC-034): active review answers that were not replayed since {@code rebuildStartedAt}
-     * found no question to answer → one {@code ORPHAN_OVERRIDE} each. @return how many were flagged
+     * found no question to answer → one {@code ORPHAN_OVERRIDE} each. Answers whose stored value has
+     * {@code permanent: true} are skipped: they created lasting data (e.g. an investment, SPEC-046), so the question
+     * not coming back is the expected result. @return how many were flagged
      */
     int flagUnreplayedAnswers(java.time.Instant rebuildStartedAt);
 

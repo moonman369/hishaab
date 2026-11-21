@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V12) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V13) |
 
 ### 2.5 Global Definition of Done
 
@@ -168,7 +168,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-035 | Balance check | 031, 033 | TODO |
 | | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
 | 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | DONE |
-| | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | TODO |
+| | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE (investedPaise → 041, report lines → 036) |
 | 4 API & auth | SPEC-040 | Transactions query | 031 | TODO |
 | | SPEC-041 | Summary | 040 | TODO |
 | | SPEC-042 | Edit, split, merge | 034 | TODO |
@@ -1247,7 +1247,7 @@ Settings (SPEC-001 keys): `investments.horizonDays` = `45`.
 
 **Depends on:** 045, 031, 032, 033
 
-**Data** — `V13__instalment_matching.sql`
+**Data** — built as `V13__instalment_matching.sql`. Differences from the sketch below: every foreign key is `ON DELETE CASCADE` (evidence goes with its transaction / parsed record / instalment); bank-debit rows store `transaction_id` only, fund-house and failed rows `raw_message_id` (+ `parsed_record_id`).
 ```sql
 CREATE TABLE instalment_evidence (
   id               UUID PRIMARY KEY,
@@ -1276,6 +1276,14 @@ Settings (SPEC-001 keys): `investments.windowDaysBefore` = `2`, `investments.win
 - R-046-8 0 candidates for a fund-house allotment → review `SIP_SCHEDULE_SUGGESTION` (message-based). Never creates a transaction (R-031-8). 0 candidates for a failed debit → nothing.
 - R-046-9 Late evidence: an instalment confirmed by an allotment can still get its `BANK_DEBIT` (the transaction becomes `INVESTMENT`; status stays `CONFIRMED`). A `MISSED` or `FAILED` instalment that later matches a debit/allotment → `CONFIRMED`.
 - R-046-10 A `USER` status is never changed by these rules. Evidence may still be attached so you can see it.
+- R-046-12 **As built** (clarifies R-046-1/2/6/7/10):
+  - Candidates are instalments of active investments with **no evidence of the same kind yet**, whatever their status: a `USER` status is never changed but still gets evidence (AC-046-8), and a `CONFIRMED` instalment can still get its late bank debit (R-046-9). A failed debit only lands on an instalment with no evidence at all (it never undoes a payment).
+  - The automatic status is recomputed from evidence: debit or allotment → `CONFIRMED`; else failed debit → `FAILED`; else `MISSED`/`SCHEDULED` by date. "Revert" (R-045-6) uses the same rule.
+  - A failed-debit message is used only when it reads like an investment (`investments.sipHints`) **and** names exactly one amount (H-9); a card decline for the same amount is not a failed SIP.
+  - Bank debits: only visible `DR` transactions whose kind is `SPEND` (automatic) or `INVESTMENT`; transfers, card payments and kinds you chose are left alone. Matching runs after the kind rules (`@Order`).
+  - Answers: `INSTALMENT_AMBIGUOUS` → `{action:"PICK", instalmentId}` / `{action:"NONE"}` (stored as investment + due date). `SIP_SCHEDULE_SUGGESTION` → `{action:"CREATE_SCHEDULE", name?, amountPaise?, scheduleDay?, matchText?}` / `{action:"LINK", investmentId}` / `{action:"NOT_INVESTMENT"}`. A created schedule gets an id derived from the review item and is stored as "link to investment X" with `permanent: true`, so after a rebuild (when the debit matches the schedule by itself) the answer is not flagged as an orphan; a re-raised question replays as `LINK`. `NOT_INVESTMENT` is stored as the review answer (replayed when the question is re-raised), not as a separate `KIND` override.
+  - Suggested schedule: monthly, day = message day, start = message date, amount = debit amount (allotments: rounded **up** to the rupee), account = the debit's, name = merchant. A schedule created from a message is tracked from its start date even if older than `backfill.days`.
+  - New public APIs: `match.TransactionOps`, `ingest.RawMessages`, event `ingest.MessageFailed`.
 - R-046-11 `instalment_evidence` and every `AUTO` status are derived: rebuild (R-034-3) clears and re-runs them; `INSTALMENT_STATUS` overrides are reapplied.
 
 **Acceptance criteria**
@@ -1289,18 +1297,18 @@ Settings (SPEC-001 keys): `investments.windowDaysBefore` = `2`, `investments.win
 - AC-046-8 You set `SKIPPED`; a matching debit arrives → status stays `SKIPPED` (USER); evidence attached.
 - AC-046-9 Allotment Rs.999.00 for a ₹1,000 SIP (outside tolerance) → not matched → `SIP_SCHEDULE_SUGGESTION`.
 - AC-046-10 Rebuild → identical instalment statuses and evidence.
-- AC-046-11 Summary for a month with ₹3,000 of SIPs and ₹5,000 of spend → `spentPaise` 5,000, `investedPaise` 3,000.
+- AC-046-11 *(deferred to SPEC-041 — no summary yet; the transaction's `kind=INVESTMENT` is asserted instead)* Summary for a month with ₹3,000 of SIPs and ₹5,000 of spend → `spentPaise` 5,000, `investedPaise` 3,000.
 
 **Tests:** `InstalmentMatcherTest` (pure decision function), `InstalmentMatchingIT` (scenarios AC-046-1..11).
 
 **Out of scope:** bank-side SIP debit templates until a sample exists (Q-7); NAV/units tracking.
 
 **Tasks**
-- [ ] Migration + settings keys
-- [ ] Matcher (pure) + persistence wrapper + listeners
-- [ ] Review handlers for `INSTALMENT_AMBIGUOUS` and `SIP_SCHEDULE_SUGGESTION`
+- [x] Migration + settings keys
+- [x] Matcher (pure) + persistence wrapper + listeners
+- [x] Review handlers for `INSTALMENT_AMBIGUOUS` and `SIP_SCHEDULE_SUGGESTION`
 - [ ] Summary (`investedPaise`) and report lines (SPEC-041, SPEC-036)
-- [ ] Scenario tests
+- [x] Scenario tests
 
 ---
 
@@ -1610,6 +1618,12 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-20 | 045 | New module `invest`; `match_text` stored as JSONB; a shared `Clock` bean (`TimeConfig`) so "today" can be fixed in tests; interim daily refresh at 00:05 IST until SPEC-036 | Simple JDBC; deterministic date tests | Claude |
 | 2026-11-20 | 045 | Instalment edits: latest edit wins per `investmentId:dueDate` key; a note alone keeps the automatic status; revert recomputes SCHEDULED/MISSED by date and clears the note | R-045-6 details | Claude |
 | 2026-11-20 | tests | Test Postgres container runs with `max_connections=300` and each test context's pool is capped at 6 | Every cached Spring test context opens its own pool against the single shared container; 13 contexts × 10 exceeded the default 100 | Claude |
+| 2026-11-20 | 046 | Candidates = instalments without evidence of the same kind, any status; only `AUTO` statuses change, recomputed from evidence (debit/allotment → CONFIRMED, else failed → FAILED, else by date) | Satisfies AC-046-8 (USER keeps status, evidence attached) and R-046-9 (late debit after allotment) with one rule | Claude |
+| 2026-11-20 | 046 | Failed-debit messages count only if they contain an investment hint and exactly one amount | A card decline for the SIP amount must not mark the SIP FAILED (H-9) | Claude — **Ayan to confirm** |
+| 2026-11-20 | 046 | `CREATE_SCHEDULE` answers are stored `permanent` (skipped by orphan detection) and replay as `LINK` | After a rebuild the debit matches the new schedule directly, so the question legitimately never returns | Claude |
+| 2026-11-20 | 046 | A schedule created from a message is tracked from the message date even if older than `backfill.days` | Otherwise its own instalment would not exist and the debit could never be linked | Claude |
+| 2026-11-20 | 046 | Not built: re-matching old unmatched debits when you add an investment by hand; un-marking an `INVESTMENT` transaction that survives a single-message reprocess without its instalment evidence | Edge cases; the suggestion flow and full rebuild cover the common paths | Claude |
+| 2026-11-20 | tests | ITs that create investments deactivate them afterwards | Matching runs against all active investments in the shared test database | Claude |
 | | | | | |
 
 ---

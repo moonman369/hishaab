@@ -60,13 +60,21 @@ class JdbcInvestmentService implements InvestmentService {
     @Override
     @Transactional
     public Created create(InvestmentInput in) {
+        return create(Ids.newId(), in, false);
+    }
+
+    /**
+     * @param id             fixed id (SPEC-046 derives it from the review item, so a stored answer knows it)
+     * @param trackFromStart instalments from {@code start_date} even if it is older than {@code backfill.days}
+     *                       (a schedule created from a message must be able to hold that message's instalment)
+     */
+    Created create(UUID id, InvestmentInput in, boolean trackFromStart) {
         Schedule schedule = new Schedule(in.frequency(), in.intervalN(), in.scheduleDay(), in.startDate(), in.endDate());
         validate(in.name(), in.type(), in.amountPaise(), in.accountId(), schedule, in.matchText(), in.graceDays());
         LocalDate today = today();
         // No instalments for the distant past: an old SIP added today would otherwise be a wall of MISSED items.
         LocalDate recent = today.minusDays(settings.backfillDays());
-        LocalDate trackedFrom = in.startDate().isAfter(recent) ? in.startDate() : recent;
-        UUID id = Ids.newId();
+        LocalDate trackedFrom = trackFromStart || in.startDate().isAfter(recent) ? in.startDate() : recent;
         jdbc.update("""
                         INSERT INTO investment (id, name, type, amount_paise, account_id, frequency, interval_n,
                           schedule_day, start_date, end_date, maturity_date, tracked_from, match_text, grace_days)
@@ -219,14 +227,12 @@ class JdbcInvestmentService implements InvestmentService {
     public InstalmentView revert(UUID instalmentId) {
         InstalmentView current = instalment(instalmentId);
         revokeOverrides(key(current));
-        int grace = jdbc.queryForObject("SELECT grace_days FROM investment WHERE id = ?", Integer.class,
-                current.investmentId());
-        // Automatic status by date (SPEC-046 adds CONFIRMED/FAILED from messages).
-        String auto = current.dueDate().plusDays(grace).isBefore(today()) ? "MISSED" : "SCHEDULED";
-        jdbc.update("UPDATE instalment SET status = ?, status_source = 'AUTO', note = NULL, updated_at = now() WHERE id = ?",
-                auto, instalmentId);
-        audit.user("instalment", instalmentId, "REVERT_STATUS", Map.of("status", auto));
-        return instalment(instalmentId);
+        jdbc.update("UPDATE instalment SET status_source = 'AUTO', note = NULL, updated_at = now() WHERE id = ?",
+                instalmentId);
+        recomputeAuto(List.of(instalmentId), today()); // from evidence (SPEC-046), else by date
+        InstalmentView reverted = instalment(instalmentId);
+        audit.user("instalment", instalmentId, "REVERT_STATUS", Map.of("status", reverted.status().name()));
+        return reverted;
     }
 
     // ---- generation ---------------------------------------------------------------------------------------
@@ -253,6 +259,33 @@ class JdbcInvestmentService implements InvestmentService {
                             VALUES (?, ?, ?, ?) ON CONFLICT (investment_id, due_date) DO NOTHING""",
                     Ids.newId(), investmentId, due, inv.amountPaise);
         }
+    }
+
+    /**
+     * The automatic status from evidence (R-046-6/9): a debit or allotment → CONFIRMED, else a failed debit →
+     * FAILED, else MISSED/SCHEDULED by date. Only {@code AUTO} instalments; {@code ids} null = all of them.
+     */
+    int recomputeAuto(List<UUID> ids, LocalDate today) {
+        String sql = """
+                UPDATE instalment i SET status = CASE
+                    WHEN EXISTS (SELECT 1 FROM instalment_evidence e WHERE e.instalment_id = i.id
+                                 AND e.kind IN ('BANK_DEBIT', 'AMC_CONFIRMATION')) THEN 'CONFIRMED'
+                    WHEN EXISTS (SELECT 1 FROM instalment_evidence e WHERE e.instalment_id = i.id
+                                 AND e.kind = 'FAILED_DEBIT') THEN 'FAILED'
+                    WHEN i.due_date + v.grace_days < ? THEN 'MISSED'
+                    ELSE 'SCHEDULED' END, updated_at = now()
+                FROM investment v
+                WHERE v.id = i.investment_id AND i.status_source = 'AUTO'""";
+        if (ids == null) {
+            return jdbc.update(sql, today);
+        }
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return jdbc.update(sql + " AND i.id = ANY(?)", ps -> {
+            ps.setObject(1, today);
+            ps.setArray(2, ps.getConnection().createArrayOf("uuid", ids.toArray()));
+        });
     }
 
     /** R-045-7: automatic SCHEDULED instalments past due date + grace become MISSED. */
