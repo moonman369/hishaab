@@ -110,7 +110,7 @@ class JdbcTransactionQuery implements TransactionQuery {
                 accountId == null ? null : new AccountRef(accountId, rs.getString("account_nickname")),
                 merchantId == null ? null : new MerchantRef(merchantId, rs.getString("merchant_name"),
                         rs.getString("merchant_type")),
-                categoryId == null ? null : new CategoryRef(categoryId, null), // names arrive with SPEC-043
+                categoryId == null ? null : new CategoryRef(categoryId, rs.getString("category_name")),
                 rs.getString("category_source"), Channel.valueOf(rs.getString("channel")), rs.getString("ref_no"),
                 sources, rs.getLong("open_review_count"));
         return new Row(item, rs.getString("merchant_key"), rs.getString("note"),

@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V15) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V16) |
 
 ### 2.5 Global Definition of Done
 
@@ -164,15 +164,15 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-031 | Matcher & transactions | 030 | DONE |
 | | SPEC-032 | Special kinds | 031 | DONE |
 | | SPEC-033 | Review queue | 031 | DONE |
-| | SPEC-034 | Overrides & rebuild | 031, 033 | DONE (AC-034-1 for CATEGORY is proven when SPEC-043 adds the category writer; the same mechanism is tested with KIND and NOTE) |
+| | SPEC-034 | Overrides & rebuild | 031, 033 | DONE (AC-034-1 proven by SPEC-043's `CategoryRulesIT`) |
 | | SPEC-035 | Balance check | 031, 033 | DONE (scan step + AC-035-7 → 036, ADD_MANUAL → 042) |
 | | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
 | 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | DONE |
 | | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE (investedPaise → 041, report lines → 036) |
-| 4 API & auth | SPEC-040 | Transactions query | 031 | DONE (category descendants + names → 043) |
+| 4 API & auth | SPEC-040 | Transactions query | 031 | DONE |
 | | SPEC-041 | Summary | 040 | TODO |
 | | SPEC-042 | Edit, split, merge | 034 | TODO |
-| | SPEC-043 | Categories & rules CRUD | 031 | TODO |
+| | SPEC-043 | Categories & rules CRUD | 031 | DONE (UNKNOWN_CATEGORY questions + resolver → 061) |
 | | SPEC-044 | OpenAPI contract | 040 | TODO |
 | | SPEC-050 | Auth (Google, mobile, tokens, dev login) | 010 | TODO |
 | 5 AI | SPEC-060 | LLM gateway | 001 | TODO |
@@ -873,7 +873,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - R-034-1 An override is anchored to the **earliest raw message** among the transaction's evidence (`anchor_raw_message_id`), plus `field`, `value`, `created_at`.
 - R-034-7 **Replay of review answers, at the moment the question is re-raised** (rebuild *or* single reprocess): the item gets the fresh payload, the resolver translates anchors back to today's transactions (`resolutionFromOverride`), validates and applies. If the answer no longer fits, the question is **reopened** with `previousAnswer` + `previousAnswerProblem` in its payload and the override is revoked — you are simply asked again. A re-raised question whose answer was withdrawn is reopened too (never silently skipped).
 - R-034-8 After a **full** rebuild: field overrides whose anchor holds no transaction, and review answers whose question never came back, each open one `ORPHAN_OVERRIDE` (`ORPHAN_OVERRIDE:<overrideId>`). Answer `DROP` revokes the override (`REAPPLY` comes with SPEC-042). Orphan answers are not stored as overrides.
-- R-034-9 Field overrides are recorded through `OverrideService` (latest edit per field and anchor wins) and replayed after every reprocess in `created_at` order. Appliers today: `NOTE`, `HIDE`, `KIND`; `CATEGORY` comes with SPEC-043, `MERGE_WITH`/`SPLIT`/`MANUAL_FIELDS` with SPEC-042 (stored overrides for those wait untouched).
+- R-034-9 Field overrides are recorded through `OverrideService` (latest edit per field and anchor wins) and replayed after every reprocess in `created_at` order. Appliers today: `NOTE`, `HIDE`, `KIND`, `CATEGORY` (SPEC-043; a category that no longer exists → `ORPHAN_OVERRIDE`), `MERGE_WITH`/`SPLIT`/`MANUAL_FIELDS` with SPEC-042 (stored overrides for those wait untouched).
 - R-034-2 Override fields: `REVIEW_ANSWER` (SPEC-033), `CATEGORY`, `KIND`, `NOTE`, `HIDE`, `MERGE_WITH` (other anchor), `SPLIT` (parts), `MANUAL_FIELDS`, `INSTALMENT_STATUS`. An `INSTALMENT_STATUS` override is anchored by `instalment_key = <investmentId>:<dueDate>` instead of a raw message (SPEC-045).
 - R-034-3 `rebuild()`: take the processing lock → delete `transaction_evidence`, `transaction`, `parsed_record`, open non-user review items → reprocess all raw messages oldest-first → apply overrides in `created_at` order.
 - R-034-4 Override whose anchor no longer maps to a transaction after rebuild → review `ORPHAN_OVERRIDE`.
@@ -881,7 +881,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - R-034-6 `rebuild()` is exposed only as `POST /api/v1/admin/rebuild` for user auth, and returns a summary `{transactionsBefore, transactionsAfter, orphans, messagesProcessed, errors}` (`orphans` = new open `ORPHAN_OVERRIDE` items).
 
 **Acceptance criteria**
-- AC-034-1 Set category of txn X → rebuild → X (found via anchor) has the same category, `category_source=USER`. *(Category writer arrives with SPEC-043; the identical mechanism is tested now for a KIND answer and a NOTE edit.)*
+- AC-034-1 Set category of txn X → rebuild → X (found via anchor) has the same category, `category_source=USER`. *(Proven in SPEC-043's `CategoryRulesIT`.)*
 - AC-034-2 Merge two txns via review → rebuild → still merged.
 - AC-034-3 Delete the anchor's evidence path (simulate parser change) → rebuild → one `ORPHAN_OVERRIDE`.
 - AC-034-4 Rebuild on unchanged data → same transaction count and same totals as before.
@@ -1026,12 +1026,12 @@ Response:
   - `q` matches merchant name or note case-insensitively, or a part of the ref number; `%`/`_` are taken literally.
   - Times are written in IST with offset (`…+05:30`).
   - Detail: `evidence[]` = `rawMessageId, source, sender, receivedAt, body, matchMethod, templateId`; `history[]` = audit rows for the transaction and for review items about it; `linkedTxn`; `note`.
-  - Until SPEC-043, `categoryId` matches exact ids and `category.name` is null.
+  - `categoryId` includes subcategories (SPEC-043); `category.name` comes from the tree.
   - R-040-4: the parameter names above are the contract; the UI (`packages/core`, not written yet) must use them.
 
 **Acceptance criteria**
 - AC-040-1 Seed 500 txns; paging through with `limit=50` returns all 500 exactly once in order, for each sort.
-- AC-040-2 *(deferred to SPEC-043 — needs the category tree; exact-id filtering is tested now)* `categoryId=Food` includes `Food → Groceries` transactions.
+- AC-040-2 *(proven once SPEC-043 added the tree)* `categoryId=Food` includes `Food → Groceries` transactions.
 - AC-040-3 Default `status` excludes `HIDDEN`.
 - AC-040-4 Detail endpoint returns all evidence with raw bodies.
 
@@ -1116,7 +1116,7 @@ Response:
 
 **Depends on:** 031
 
-**Data** — `V12__categories.sql`: `category`, `category_rule` (HLD §4.7) + seed default tree:
+**Data** — built as `V16__categories.sql` (planned as `V12__categories.sql`): `category`, `category_rule` (HLD §4.7) + seed default tree:
 Food (Groceries, Eating out, Delivery), Transport (Fuel, Cab, Public), Shopping, Bills (Electricity, Mobile, Internet, Rent), Health, Entertainment, Travel, Education, Investments, Transfers to people, Other.
 
 **API** — `GET/POST/PATCH/DELETE /api/v1/categories`, `GET/POST/PATCH/DELETE /api/v1/rules`, `POST /api/v1/rules/{id}/apply-past`.
@@ -1128,6 +1128,17 @@ Food (Groceries, Eating out, Delivery), Transport (Fuel, Cab, Public), Shopping,
 - R-043-4 Categorisation precedence (shared with SPEC-061): user override → rule → AI → `NONE` + review.
 - R-043-5 Merchant `always_ask=true` skips rules and AI and always opens `UNKNOWN_CATEGORY`.
 
+- R-043-6 **As built:**
+  - `category(id, name, parent_id, icon, color_token)`: sibling names are unique ignoring case. `category_rule(id, match_type, match_value, category_id, priority −1000..1000)`: one rule per (type, value), keywords ignoring case.
+  - FKs added: `transaction.category_id`, `merchant.default_category_id`. The default tree is seeded with random ids.
+  - Public `categorise.CategoryService`: categories, rules, `applyPast`, `upsertMerchantRule` (for SPEC-042 "always" / SPEC-061), and `setTransactionCategory` / `clearTransactionCategory`. The last two set or withdraw `category_source=USER` with a `CATEGORY {categoryId}` override.
+  - API: `GET/POST /api/v1/categories`, `PATCH/DELETE /api/v1/categories/{id}` (`DELETE …?moveTo=`), `GET/POST /api/v1/rules`, `PATCH/DELETE /api/v1/rules/{id}`, `POST /api/v1/rules/{id}/apply-past` → `{updated}`. Errors: 400 `CATEGORY_TOO_DEEP` / `VALIDATION_FAILED`, 404 `CATEGORY_NOT_FOUND` / `RULE_NOT_FOUND`, 409 `CATEGORY_NAME_TAKEN` / `RULE_EXISTS`.
+  - Deleting a category deletes its subcategories too. Everything in that subtree (transactions, rules, merchant defaults, your active `CATEGORY` edits) moves to `moveTo`, which must lie outside it. A category with subcategories cannot move under another.
+  - Rule precedence: priority, then MERCHANT > PERSON > KEYWORD, then the longer keyword, then the older rule. KEYWORD = case-insensitive substring (whitespace collapsed) of any evidence's `counterparty_raw`. MERCHANT/PERSON rules name a merchant id of that type.
+  - The engine runs on `TransactionCreated` and `TransactionUpdated`. It fills `NONE`/`AI`/`RULE` categories (rule beats AI) and never touches `USER`. `always_ask` merchants are skipped. With no rule, the category stays `NONE`.
+  - Rule edits and deletes do not recategorise past transactions; `apply-past` does (never `USER`). Merchant merges move rules to the surviving merchant; a duplicate of the same type is dropped.
+  - **Moved to SPEC-061:** opening `UNKNOWN_CATEGORY` (no rule, or an `always_ask` merchant) and its resolver. Those questions come with the AI step. Note for 061: `Matcher.confirmIfSettled` counts *all* open items of a transaction, so a category question must not hold a PENDING transaction.
+
 **Acceptance criteria**
 - AC-043-1 Delete "Shopping" with `moveTo=Other` → all its txns now Other.
 - AC-043-2 Creating a 3rd-level category → 400.
@@ -1136,8 +1147,8 @@ Food (Groceries, Eating out, Delivery), Transport (Fuel, Cab, Public), Shopping,
 **Also:** write the `CATEGORY` override through `OverrideService` and add its applier to the rebuild replayer, then prove AC-034-1.
 
 **Tasks**
-- [ ] Migration + seed
-- [ ] CRUD + rule engine (non-AI part) + tests
+- [x] Migration + seed
+- [x] CRUD + rule engine (non-AI part) + tests (`RuleEngineTest`, `CategoryIT`, `CategoryRulesIT`)
 
 ---
 
@@ -1433,6 +1444,8 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 - R-061-6 AI results never create rules. Only user confirmations do (via SPEC-033/042).
 - R-061-7 Cache: same merchant asked again within 24 h with no new rules → reuse last AI answer (no second call).
 
+- R-061-8 From SPEC-043: this spec opens `UNKNOWN_CATEGORY` (no rule, low confidence, `PERSON`, or an `always_ask` merchant) and adds its resolver (`THIS` → `CategoryService.setTransactionCategory`; `ALWAYS` → also `upsertMerchantRule`, `applyPast` optional). Category questions must not keep a transaction `PENDING`: exclude `UNKNOWN_CATEGORY` from the "no other open question" check in `confirmIfSettled`.
+
 **Acceptance criteria**
 - AC-061-1 Merchant with rule → no LLM call.
 - AC-061-2 Unknown merchant, fake LLM returns 0.92 → applied as AI.
@@ -1655,6 +1668,10 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-21 | 040 | `source=SMS`/`EMAIL` mean *only* that source; `BOTH` means both | Lets you find email-only and SMS-only transactions separately | Claude |
 | 2026-11-21 | 040 | `categoryId` matches exact ids and categories have no names until SPEC-043 builds the tree | No `category` table yet | Claude |
 | 2026-11-21 | 040 | Times in API responses are IST with offset via `query.IstDateTimeSerializer` | Jackson 3 normalises `OffsetDateTime` to UTC by default; the SPEC example shows `+05:30` | Claude |
+| 2026-11-21 | 043 | Deleting a category merges its whole subtree into `moveTo` (transactions, rules, merchant defaults and your CATEGORY edits move) | One required target keeps R-043-1 simple; edits follow so a rebuild agrees | Claude |
+| 2026-11-21 | 043 | Rule ties: priority → MERCHANT > PERSON > KEYWORD → longer keyword → older rule; one rule per (type, value) | Deterministic winner; no two rules can disagree about the same merchant/keyword | Claude |
+| 2026-11-21 | 043 | `UNKNOWN_CATEGORY` questions (no rule / `always_ask`) moved to SPEC-061 with the AI step and resolver; uncategorised stays `NONE` until then | Opening them now would flood the queue before AI exists, and they would block PENDING transactions from confirming | Claude — **Ayan to confirm** |
+| 2026-11-21 | 043 | The CATEGORY applier lives in `OverrideReplayer` (match) with the other appliers; a missing category → `ORPHAN_OVERRIDE` | One replay order and one orphan path for every field | Claude |
 | | | | | |
 
 ---

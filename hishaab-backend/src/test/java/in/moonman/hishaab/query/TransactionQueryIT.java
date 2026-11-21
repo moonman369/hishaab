@@ -40,6 +40,7 @@ class TransactionQueryIT extends IntegrationTest {
     private static UUID account;
     private static UUID merchantAlpha;
     private static UUID category;
+    private static UUID parentCategory;
     private static String tag;
 
     @Autowired
@@ -55,7 +56,10 @@ class TransactionQueryIT extends IntegrationTest {
         }
         tag = UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
         account = freshAccount();
-        category = UUID.randomUUID(); // no category table until SPEC-043: ids only
+        parentCategory = UUID.randomUUID();
+        category = UUID.randomUUID();
+        jdbc.update("INSERT INTO category (id, name) VALUES (?, ?)", parentCategory, "Food " + tag);
+        jdbc.update("INSERT INTO category (id, name, parent_id) VALUES (?, ?, ?)", category, "Groceries", parentCategory);
         List<UUID> merchants = new ArrayList<>();
         for (String name : List.of("Alpha", "alpha", "Beta", "Gamma", "Delta")) {
             UUID id = UUID.randomUUID();
@@ -100,14 +104,18 @@ class TransactionQueryIT extends IntegrationTest {
         }
     }
 
-    // --- AC-040-2 (exact ids until SPEC-043), AC-040-3, filters -------------------------------------------
+    // --- AC-040-2, AC-040-3, filters -------------------------------------------
 
     @Test
-    void categoryIdFiltersOnTheCategory() {
-        JsonNode page = list("accountId=" + account + "&categoryId=" + category + "&limit=200");
+    void AC_040_02_aCategoryIncludesItsSubcategories() {
+        JsonNode page = list("accountId=" + account + "&categoryId=" + parentCategory + "&limit=200");
 
-        assertThat(page.path("items").values()).hasSize(20) // i % 25 == 0 below 500
-                .allSatisfy(i -> assertThat(i.path("category").path("id").asString()).isEqualTo(category.toString()));
+        assertThat(page.path("items").values()).hasSize(20) // i % 25 == 0 below 500, all in "Groceries"
+                .allSatisfy(i -> {
+                    assertThat(i.path("category").path("id").asString()).isEqualTo(category.toString());
+                    assertThat(i.path("category").path("name").asString()).isEqualTo("Groceries");
+                });
+        assertThat(count("accountId=" + account + "&categoryId=" + category)).isEqualTo(20L);
     }
 
     @Test

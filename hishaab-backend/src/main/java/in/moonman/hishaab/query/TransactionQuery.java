@@ -52,7 +52,6 @@ public interface TransactionQuery {
     record MerchantRef(UUID id, String name, String type) {
     }
 
-    /** {@code name} is null until categories exist (SPEC-043). */
     record CategoryRef(UUID id, String name) {
     }
 

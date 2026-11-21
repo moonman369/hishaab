@@ -14,7 +14,7 @@ public interface OverrideService {
 
     /**
      * Records {@code value} for {@code field}; an earlier active override of the same field on the same anchor is
-     * revoked (latest edit wins). Values: {@code NOTE {note}}, {@code HIDE {hidden}}, {@code KIND {kind}}.
+     * revoked (latest edit wins). Values: {@code NOTE {note}}, {@code HIDE {hidden}}, {@code KIND {kind}}, {@code CATEGORY {categoryId}}.
      *
      * @return the override id
      * @throws in.moonman.hishaab.shared.ApiException 409 {@code NO_ANCHOR} if the transaction has no evidence

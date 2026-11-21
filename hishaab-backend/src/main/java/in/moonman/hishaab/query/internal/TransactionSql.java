@@ -31,7 +31,7 @@ final class TransactionSql {
 
     static final String SELECT = """
             SELECT t.id, t.amount_paise, t.direction, t.kind, t.status, t.txn_time, t.channel, t.ref_no,
-                   t.category_id, t.category_source, t.note, t.linked_txn_id,
+                   t.category_id, c.name AS category_name, t.category_source, t.note, t.linked_txn_id,
                    a.id AS account_id, a.nickname AS account_nickname,
                    m.id AS merchant_id, m.name AS merchant_name, m.type AS merchant_type,
                    lower(coalesce(m.name, '')) AS merchant_key,
@@ -41,7 +41,8 @@ final class TransactionSql {
                      AS open_review_count
             FROM transaction t
             LEFT JOIN account a ON a.id = t.account_id
-            LEFT JOIN merchant m ON m.id = t.merchant_id""";
+            LEFT JOIN merchant m ON m.id = t.merchant_id
+            LEFT JOIN category c ON c.id = t.category_id""";
 
     private TransactionSql() {
     }
@@ -92,8 +93,15 @@ final class TransactionSql {
         }
         in(where, args, "t.kind", checked(f.kinds(), TransactionQuery.KINDS, "kind"));
         in(where, args, "t.account_id", f.accountIds());
-        // AC-040-2 (descendants) needs the category tree: SPEC-043. Exact ids until then.
-        in(where, args, "t.category_id", f.categoryIds());
+        if (f.categoryIds() != null && !f.categoryIds().isEmpty()) {
+            // AC-040-2: a category includes its subcategories (depth is at most 2, R-043-2).
+            String marks = String.join(", ", f.categoryIds().stream().map(v -> "?").toList());
+            where.add("t.category_id IN (SELECT id FROM category WHERE id IN (" + marks + ") OR parent_id IN ("
+                    + marks + "))");
+            List<UUID> ids = f.categoryIds().stream().sorted().toList();
+            args.addAll(ids);
+            args.addAll(ids);
+        }
         in(where, args, "t.merchant_id", f.merchantIds());
         if (f.minPaise() != null) {
             where.add("t.amount_paise >= ?");
