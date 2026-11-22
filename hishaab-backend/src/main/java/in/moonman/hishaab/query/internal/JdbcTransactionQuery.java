@@ -59,12 +59,13 @@ class JdbcTransactionQuery implements TransactionQuery {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "TRANSACTION_NOT_FOUND",
                         "transaction " + id + " not found"));
         List<Evidence> evidence = jdbc.query("""
-                        SELECT r.id, r.source, r.sender, r.received_at, r.body, e.match_method, p.template_id
+                        SELECT e.id AS evidence_id, r.id, r.source, r.sender, r.received_at, r.body, e.match_method,
+                               p.template_id
                         FROM transaction_evidence e
                         JOIN parsed_record p ON p.id = e.parsed_record_id
                         JOIN raw_message r ON r.id = p.raw_message_id
                         WHERE e.transaction_id = ? ORDER BY r.received_at, r.id""",
-                (rs, n) -> new Evidence(rs.getString("id"), Source.valueOf(rs.getString("source")),
+                (rs, n) -> new Evidence(rs.getObject("evidence_id", UUID.class), rs.getString("id"), Source.valueOf(rs.getString("source")),
                         rs.getString("sender"), rs.getObject("received_at", OffsetDateTime.class).toInstant(),
                         rs.getString("body"), rs.getString("match_method"), rs.getString("template_id")),
                 id);

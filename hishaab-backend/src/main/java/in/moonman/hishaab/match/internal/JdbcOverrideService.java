@@ -30,7 +30,14 @@ class JdbcOverrideService implements OverrideService {
     @Override
     @Transactional
     public UUID record(UUID transactionId, Field field, Map<String, Object> value) {
-        String anchor = anchor(transactionId);
+        return recordOn(anchor(transactionId), transactionId, field, value);
+    }
+
+    /**
+     * Like {@link #record} but on an explicit anchor message (UNMERGE is anchored on the first message moved out,
+     * so separate unmerges of one transaction do not replace each other).
+     */
+    UUID recordOn(String anchor, UUID transactionId, Field field, Map<String, Object> value) {
         revokeActive(anchor, field);
         UUID id = Ids.newId();
         jdbc.update("""

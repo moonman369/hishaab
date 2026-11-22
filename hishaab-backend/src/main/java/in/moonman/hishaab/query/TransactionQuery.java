@@ -65,7 +65,7 @@ public interface TransactionQuery {
     }
 
     /** One message proving the transaction, with its raw text (never logged, H-6). */
-    record Evidence(String rawMessageId, Source source, String sender, Instant receivedAt, String body,
+    record Evidence(UUID evidenceId, String rawMessageId, Source source, String sender, Instant receivedAt, String body,
                     String matchMethod, String templateId) {
     }
 

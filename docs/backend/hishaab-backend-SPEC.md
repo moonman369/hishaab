@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V16) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V17) |
 
 ### 2.5 Global Definition of Done
 
@@ -171,7 +171,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE (report lines → 036) |
 | 4 API & auth | SPEC-040 | Transactions query | 031 | DONE |
 | | SPEC-041 | Summary | 040 | DONE (`lastScanAt` → 036, `sourceMode`/`mail` → 020) |
-| | SPEC-042 | Edit, split, merge | 034 | TODO |
+| | SPEC-042 | Edit, split, merge | 034 | DONE (MANUAL_FIELDS → manual transactions) |
 | | SPEC-043 | Categories & rules CRUD | 031 | DONE (UNKNOWN_CATEGORY questions + resolver → 061) |
 | | SPEC-044 | OpenAPI contract | 040 | TODO |
 | | SPEC-050 | Auth (Google, mobile, tokens, dev login) | 010 | TODO |
@@ -872,9 +872,9 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 **Rules**
 - R-034-1 An override is anchored to the **earliest raw message** among the transaction's evidence (`anchor_raw_message_id`), plus `field`, `value`, `created_at`.
 - R-034-7 **Replay of review answers, at the moment the question is re-raised** (rebuild *or* single reprocess): the item gets the fresh payload, the resolver translates anchors back to today's transactions (`resolutionFromOverride`), validates and applies. If the answer no longer fits, the question is **reopened** with `previousAnswer` + `previousAnswerProblem` in its payload and the override is revoked — you are simply asked again. A re-raised question whose answer was withdrawn is reopened too (never silently skipped).
-- R-034-8 After a **full** rebuild: field overrides whose anchor holds no transaction, and review answers whose question never came back, each open one `ORPHAN_OVERRIDE` (`ORPHAN_OVERRIDE:<overrideId>`). Answer `DROP` revokes the override (`REAPPLY` comes with SPEC-042). Orphan answers are not stored as overrides.
-- R-034-9 Field overrides are recorded through `OverrideService` (latest edit per field and anchor wins) and replayed after every reprocess in `created_at` order. Appliers today: `NOTE`, `HIDE`, `KIND`, `CATEGORY` (SPEC-043; a category that no longer exists → `ORPHAN_OVERRIDE`), `MERGE_WITH`/`SPLIT`/`MANUAL_FIELDS` with SPEC-042 (stored overrides for those wait untouched).
-- R-034-2 Override fields: `REVIEW_ANSWER` (SPEC-033), `CATEGORY`, `KIND`, `NOTE`, `HIDE`, `MERGE_WITH` (other anchor), `SPLIT` (parts), `MANUAL_FIELDS`, `INSTALMENT_STATUS`. An `INSTALMENT_STATUS` override is anchored by `instalment_key = <investmentId>:<dueDate>` instead of a raw message (SPEC-045).
+- R-034-8 After a **full** rebuild: field overrides whose anchor holds no transaction, and review answers whose question never came back, each open one `ORPHAN_OVERRIDE` (`ORPHAN_OVERRIDE:<overrideId>`). Answer `DROP` revokes the override; `REAPPLY {transactionId}` (SPEC-042) moves a field edit (NOTE, HIDE, KIND, CATEGORY, SPLIT) to that transaction and applies it — 400 if it does not fit. Orphan answers are not stored as overrides.
+- R-034-9 Field overrides are recorded through `OverrideService` (latest edit per field and anchor wins) and replayed after every reprocess in `created_at` order. Appliers today: `NOTE`, `HIDE`, `KIND`, `CATEGORY` (SPEC-043; a category that no longer exists → `ORPHAN_OVERRIDE`), `SPLIT`, `MERGE_WITH`, `UNMERGE` (SPEC-042; an edit that no longer fits — amount changed, other transaction gone — is an orphan at once). `MANUAL_FIELDS` waits for manual transactions (stored overrides wait untouched).
+- R-034-2 Override fields: `REVIEW_ANSWER` (SPEC-033), `CATEGORY`, `KIND`, `NOTE`, `HIDE`, `MERGE_WITH` (other anchor), `SPLIT` (parts), `MANUAL_FIELDS`, `INSTALMENT_STATUS`, `UNMERGE` (SPEC-042: moved-out messages + one message that stays). An `INSTALMENT_STATUS` override is anchored by `instalment_key = <investmentId>:<dueDate>` instead of a raw message (SPEC-045).
 - R-034-3 `rebuild()`: take the processing lock → delete `transaction_evidence`, `transaction`, `parsed_record`, open non-user review items → reprocess all raw messages oldest-first → apply overrides in `created_at` order.
 - R-034-4 Override whose anchor no longer maps to a transaction after rebuild → review `ORPHAN_OVERRIDE`.
 - R-034-5 Every user change writes `audit_log` in the same transaction: review resolve/dismiss/reopen, account rename/alias/merge, merchant update/merge, settings, device register/revoke/FCM token, overrides, rebuild. System decisions (answer no longer fits, asked again) are logged with actor `system`. Never message bodies or tokens.
@@ -1108,17 +1108,34 @@ Response:
 - R-042-3 Split parts must sum exactly to the original amount; parts become child rows (`parent_txn_id`), parent becomes `HIDDEN`.
 - R-042-4 Merge requires same direction and same amount; else 409 `MERGE_MISMATCH`.
 
+- R-042-5 **As built:**
+  - **Where the code lives:** new module `edit` holds the HTTP layer and needs both `match` and `categorise`. Public `match.TransactionEditor` does kind/note/hide/split/merge/unmerge; categories go through `categorise.CategoryService`.
+  - **PATCH:**
+    - One transaction per request: a bad field rolls back the whole request. Absent fields are unchanged; `"note": null` clears; `"categoryId": null` withdraws your category.
+    - Unknown fields → 400. `categoryScope`/`applyPast` without `categoryId` → 400. `ALWAYS` without a merchant → 400.
+    - Responds with the SPEC-040 detail.
+  - **Split** (`{parts}` → `{transactionId, partIds}`):
+    - 2–20 parts, each > 0, summing exactly (400 `SPLIT_SUM_MISMATCH`). Parts are `CONFIRMED` children (`parent_txn_id`, cascade) with your categories (`USER`). No kind or instalment rules run on them.
+    - The parent is HIDDEN. Splitting again replaces the parts. Parts cannot be edited (409 `SPLIT_PART`), and a split parent cannot be un-hidden (409 `SPLIT_PARENT`). Override `SPLIT {parts}` on the parent's anchor.
+  - **Merge** (`{ids:[a,b]}` → survivor detail):
+    - The transaction with the older first message survives and gets the other's evidence. Split transactions → 409 `MERGE_NOT_ALLOWED`.
+    - Override `MERGE_WITH {intoAnchorRawMessageId}` on the absorbed one's anchor.
+  - **Unmerge** (`{evidenceIds}` → `{transactionId, newTransactionId}`):
+    - Some but not all evidence moves into a new CONFIRMED transaction.
+    - Override `UNMERGE {rawMessageIds, fromRawMessageId}` (new field, `V17`), anchored on the first moved message. A rebuild that joins them again takes them apart again, because edits replay in time order.
+  - The SPEC-040 detail gains `evidence[].evidenceId`.
+
 **Acceptance criteria**
 - AC-042-1 `ALWAYS` + `applyPast` → past non-user txns of that merchant updated; a user-set one untouched.
 - AC-042-2 Split ₹1,000 into 600 + 400 → two children, totals unchanged.
 - AC-042-3 Split parts summing to 999 → 400.
 - AC-042-4 Merge ₹450 DR with ₹500 DR → 409.
 
-**Data** — `V11__split.sql`: `parent_txn_id UUID` on `transaction`.
+**Data** — built as `V17__split.sql`: `parent_txn_id UUID` on `transaction` (ON DELETE CASCADE) and the `UNMERGE` override field.
 
 **Tasks**
-- [ ] Migration
-- [ ] Endpoints + tests
+- [x] Migration
+- [x] Endpoints + tests (`TransactionEditIT`)
 
 ---
 
@@ -1688,6 +1705,11 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-21 | 041 | A refund reduces spend in its debit's period and group, not in the refund's own month | R-041-1 says "linked to those"; keeps group totals summing to `spentPaise` | Claude — **Ayan to confirm** |
 | 2026-11-21 | 041 | `groupBy=category` groups by top-level category (subcategories roll up) | Matches the category filter including descendants; dashboard pies stay readable | Claude |
 | 2026-11-21 | 041 | Summary without dates = current IST month; `status` filter ignored | The definitions fix the statuses; a dashboard call needs no parameters | Claude |
+| 2026-11-22 | 042 | New module `edit` for the edit HTTP API; `match.TransactionEditor` + `categorise.CategoryService` do the work | `categorise` depends on `match`, so neither can host an endpoint that needs both | Claude |
+| 2026-11-22 | 042 | Split parts are CONFIRMED children with your categories; the parent stays HIDDEN and cannot be un-hidden; parts are edited only by re-splitting | Parts have no message to anchor edits on; un-hiding would count the money twice | Claude |
+| 2026-11-22 | 042 | Unmerge is a new override field `UNMERGE` (V17), anchored on the first moved-out message | Without it a rebuild would let the matcher (or a replayed merge) join them again | Claude |
+| 2026-11-22 | 042 | `REAPPLY` moves NOTE/HIDE/KIND/CATEGORY/SPLIT edits only; merges and unmerges are redone by hand | Moving a merge to another transaction has no clear meaning | Claude |
+| 2026-11-22 | app | `IntegrationTest`-style ITs now regularly exceed the shell timeout; full `verify` (~7 min) runs in the background | Build time grew with the IT count | Claude |
 | | | | | |
 
 ---

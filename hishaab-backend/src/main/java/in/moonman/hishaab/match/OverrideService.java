@@ -10,7 +10,7 @@ import java.util.UUID;
  */
 public interface OverrideService {
 
-    enum Field { CATEGORY, KIND, NOTE, HIDE, MERGE_WITH, SPLIT, MANUAL_FIELDS }
+    enum Field { CATEGORY, KIND, NOTE, HIDE, MERGE_WITH, SPLIT, MANUAL_FIELDS, UNMERGE }
 
     /**
      * Records {@code value} for {@code field}; an earlier active override of the same field on the same anchor is

@@ -266,6 +266,7 @@ flowchart TB
 | `categorise` | Category rules and AI suggestions (uses `match`'s merchants) |
 | `review` | The clarification queue and your answers |
 | `query` | All reads for the UI: lists, filters, summaries, totals |
+| `edit` | The edit API: change kind, note, hidden, category (and "always" rules), split, merge, unmerge — combines `match` and `categorise` (SPEC-042) |
 | `chat` | The chat agent and its read-only tools |
 | `invest` | Your investments (SIP, RD, FD, PPF), their schedules and expected instalments, your instalment statuses; matching instalments to messages (SPEC-046) |
 | `report` | Daily scan report + push notification |
