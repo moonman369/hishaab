@@ -1,8 +1,20 @@
-# Production. No password login; real auth arrives with SPEC-050.
+# Production. Google login and app tokens (SPEC-050). Password login stays on for now (Ayan, 2026-11-22):
+# HTTPS only, user name = HISHAAB_ALLOWED_EMAIL, password >= 16 characters, throttled. Turn it off with
+# HISHAAB_PASSWORD_LOGIN=false.
 hishaab:
   security:
     basic-auth:
-      enabled: false
+      enabled: ${HISHAAB_PASSWORD_LOGIN:true}
+      require-https: true
+
+server:
+  forward-headers-strategy: native     # TLS ends at the proxy (SPEC-090); X-Forwarded-Proto tells us it was HTTPS
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
 
 logging:
   level:

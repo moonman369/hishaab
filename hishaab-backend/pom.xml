@@ -78,6 +78,16 @@
         </dependency>
 
         <!-- Tests -->
+        <!-- SPEC-050: Google login (web), JWT access tokens (approved in SPEC §2.2) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+
         <!-- SPEC-044: OpenAPI contract (approved in SPEC §2.2) -->
         <dependency>
             <groupId>org.springdoc</groupId>

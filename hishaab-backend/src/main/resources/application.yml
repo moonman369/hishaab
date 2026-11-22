@@ -38,11 +38,19 @@ hishaab:
     daily-refresh: true      # SPEC-045: materialise instalments + mark missed at 00:05 IST (until SPEC-036's scan)
   processing:
     auto-trigger: true      # R-015-1: process after each SMS upload and at startup
+  auth:                                  # SPEC-050: all from env, never in code (H-8)
+    allowed-email: ${HISHAAB_ALLOWED_EMAIL:}
+    jwt-key: ${HISHAAB_JWT_KEY:}
+    google:
+      web-client-id: ${HISHAAB_GOOGLE_WEB_CLIENT_ID:}
+      web-client-secret: ${HISHAAB_GOOGLE_WEB_CLIENT_SECRET:}
+      client-ids: ${HISHAAB_GOOGLE_CLIENT_IDS:}   # comma-separated: web + Android client ids
   security:
     basic-auth:
       enabled: false
-      username: ${HISHAAB_DEV_USER:}
-      password: ${HISHAAB_DEV_PASSWORD:}
+      require-https: false
+      username: ${HISHAAB_LOGIN_USER:${HISHAAB_DEV_USER:}}
+      password: ${HISHAAB_LOGIN_PASSWORD:${HISHAAB_DEV_PASSWORD:}}
 
 logging:
   level:

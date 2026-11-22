@@ -11,6 +11,11 @@ hishaab:
     daily-refresh: false     # tests call InvestmentService.refresh(date) explicitly
   processing:
     auto-trigger: false     # tests drive processing explicitly (ProcessingAutoTriggerIT turns it on)
+  auth:
+    allowed-email: owner@example.test
+    jwt-key: test-only-jwt-key-not-a-secret-0123456789
+    google:
+      client-ids: test-android-client,test-web-client
   security:
     basic-auth:
       enabled: true
