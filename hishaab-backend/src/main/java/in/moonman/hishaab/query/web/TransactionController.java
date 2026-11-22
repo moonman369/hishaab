@@ -54,14 +54,23 @@ class TransactionController {
               @RequestParam(defaultValue = "time_desc") String sort,
               @RequestParam(defaultValue = "50") int limit,
               @RequestParam(required = false) String cursor) {
-        Filter filter = new Filter(date("from", from), date("to", to),
+        Filter filter = filter(from, to, direction, kind, accountId, categoryId, merchantId, minPaise, maxPaise,
+                channel, source, status, categorySource, q);
+        return query.list(filter, parse("sort", sort, v -> Sort.valueOf(v.toUpperCase(Locale.ROOT))), limit, cursor);
+    }
+
+    /** The SPEC-040 filter from request parameters (shared with the summary, SPEC-041). */
+    static Filter filter(String from, String to, String direction, List<String> kind, List<String> accountId,
+                         List<String> categoryId, List<String> merchantId, Long minPaise, Long maxPaise,
+                         List<String> channel, String source, List<String> status, List<String> categorySource,
+                         String q) {
+        return new Filter(date("from", from), date("to", to),
                 direction == null ? null : parse("direction", direction, Direction::valueOf),
                 upper(kind), set("accountId", accountId, UUID::fromString), set("categoryId", categoryId, UUID::fromString),
                 set("merchantId", merchantId, UUID::fromString), minPaise, maxPaise,
                 set("channel", channel, v -> Channel.valueOf(v.toUpperCase(Locale.ROOT))),
                 source == null ? null : parse("source", source, v -> SourceFilter.valueOf(v.toUpperCase(Locale.ROOT))),
                 upper(status), upper(categorySource), q);
-        return query.list(filter, parse("sort", sort, v -> Sort.valueOf(v.toUpperCase(Locale.ROOT))), limit, cursor);
     }
 
     @GetMapping("/{id}")
@@ -99,7 +108,7 @@ class TransactionController {
         return result;
     }
 
-    private static <T> T parse(String name, String value, Function<String, T> parser) {
+    static <T> T parse(String name, String value, Function<String, T> parser) {
         try {
             return parser.apply(value);
         } catch (IllegalArgumentException e) {

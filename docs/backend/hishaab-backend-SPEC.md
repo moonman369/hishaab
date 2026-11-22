@@ -168,9 +168,9 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-035 | Balance check | 031, 033 | DONE (scan step + AC-035-7 → 036, ADD_MANUAL → 042) |
 | | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
 | 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | DONE |
-| | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE (investedPaise → 041, report lines → 036) |
+| | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE (report lines → 036) |
 | 4 API & auth | SPEC-040 | Transactions query | 031 | DONE |
-| | SPEC-041 | Summary | 040 | TODO |
+| | SPEC-041 | Summary | 040 | DONE (`lastScanAt` → 036, `sourceMode`/`mail` → 020) |
 | | SPEC-042 | Edit, split, merge | 034 | TODO |
 | | SPEC-043 | Categories & rules CRUD | 031 | DONE (UNKNOWN_CATEGORY questions + resolver → 061) |
 | | SPEC-044 | OpenAPI contract | 040 | TODO |
@@ -1068,13 +1068,25 @@ Response:
 - R-041-5 Chat (SPEC-070) must call this service, not recompute.
 - R-041-7 `sourceMode` and `mail` come from SPEC-020's `MailConnectionService`; until SPEC-020 is built they are always `SMS_ONLY` / `DISCONNECTED`. Totals are computed the same way in both modes (emails only ever add evidence).
 
+- R-041-8 **As built:**
+  - Public `query.SummaryQuery.summary(filter, groupBy)` in the `query` module; one repeatable-read snapshot per call.
+  - Filters: the SPEC-040 filter object, except `status`, which the definitions fix. With no dates, the current IST month is used; the response echoes `from`/`to`.
+  - Refunds count against their **debit**: each confirmed SPEND debit contributes `amount − Σ confirmed REFUND credits linked to it`, in the debit's period and group. `refundsPaise` is that subtracted sum.
+  - `investedPaise` from instalments honours only the dates (by `due_date`) and `accountId` (the investment's account or its bank debit's). Unlinked INVESTMENT transactions honour every filter. Instalments of inactive investments still count.
+  - `groupBy`:
+    - `category` rolls subcategories up into their top-level category; transactions without a category go to `Uncategorised`.
+    - `merchant` and `account` group by id; transactions without one go to `Unknown merchant` / `Unknown account`.
+    - `day` / `week` (Monday, ISO) / `month` are IST buckets, keyed `yyyy-MM-dd` / `yyyy-MM`.
+    - Groups are ordered by spend (time buckets chronologically) and always add up to `spentPaise`.
+  - `lastSyncAt` = newest `device.last_sync_at` of non-revoked devices. `lastScanAt` = null until SPEC-036. `openReviewCount` = `ReviewService.openCount()`. `sourceMode=SMS_ONLY`, `mail={DISCONNECTED, null}` until SPEC-020.
+
 **Acceptance criteria**
 - AC-041-1 Fixture month with spends, a refund, a CC payment, a transfer, a reversal, a pending and two SIP instalments (one with a bank debit, one only fund-house confirmed) → totals equal hand-computed values in the test; SIPs appear only in `investedPaise`.
 - AC-041-2 Group totals add up to `spentPaise`.
 
 **Tasks**
-- [ ] `SummaryService` + SQL
-- [ ] Controller + fixture test
+- [x] `SummaryQuery` + SQL
+- [x] Controller + fixture test (`SummaryIT`)
 
 ---
 
@@ -1330,7 +1342,7 @@ Settings (SPEC-001 keys): `investments.windowDaysBefore` = `2`, `investments.win
 - AC-046-8 You set `SKIPPED`; a matching debit arrives → status stays `SKIPPED` (USER); evidence attached.
 - AC-046-9 Allotment Rs.999.00 for a ₹1,000 SIP (outside tolerance) → not matched → `SIP_SCHEDULE_SUGGESTION`.
 - AC-046-10 Rebuild → identical instalment statuses and evidence.
-- AC-046-11 *(deferred to SPEC-041 — no summary yet; the transaction's `kind=INVESTMENT` is asserted instead)* Summary for a month with ₹3,000 of SIPs and ₹5,000 of spend → `spentPaise` 5,000, `investedPaise` 3,000.
+- AC-046-11 *(proven in SPEC-041's `SummaryIT`)* Summary for a month with ₹3,000 of SIPs and ₹5,000 of spend → `spentPaise` 5,000, `investedPaise` 3,000.
 
 **Tests:** `InstalmentMatcherTest` (pure decision function), `InstalmentMatchingIT` (scenarios AC-046-1..11).
 
@@ -1340,7 +1352,8 @@ Settings (SPEC-001 keys): `investments.windowDaysBefore` = `2`, `investments.win
 - [x] Migration + settings keys
 - [x] Matcher (pure) + persistence wrapper + listeners
 - [x] Review handlers for `INSTALMENT_AMBIGUOUS` and `SIP_SCHEDULE_SUGGESTION`
-- [ ] Summary (`investedPaise`) and report lines (SPEC-041, SPEC-036)
+- [x] Summary `investedPaise` (SPEC-041)
+- [ ] Report lines (SPEC-036)
 - [x] Scenario tests
 
 ---
@@ -1672,6 +1685,9 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-21 | 043 | Rule ties: priority → MERCHANT > PERSON > KEYWORD → longer keyword → older rule; one rule per (type, value) | Deterministic winner; no two rules can disagree about the same merchant/keyword | Claude |
 | 2026-11-21 | 043 | `UNKNOWN_CATEGORY` questions (no rule / `always_ask`) moved to SPEC-061 with the AI step and resolver; uncategorised stays `NONE` until then | Opening them now would flood the queue before AI exists, and they would block PENDING transactions from confirming | Claude — **Ayan to confirm** |
 | 2026-11-21 | 043 | The CATEGORY applier lives in `OverrideReplayer` (match) with the other appliers; a missing category → `ORPHAN_OVERRIDE` | One replay order and one orphan path for every field | Claude |
+| 2026-11-21 | 041 | A refund reduces spend in its debit's period and group, not in the refund's own month | R-041-1 says "linked to those"; keeps group totals summing to `spentPaise` | Claude — **Ayan to confirm** |
+| 2026-11-21 | 041 | `groupBy=category` groups by top-level category (subcategories roll up) | Matches the category filter including descendants; dashboard pies stay readable | Claude |
+| 2026-11-21 | 041 | Summary without dates = current IST month; `status` filter ignored | The definitions fix the statuses; a dashboard call needs no parameters | Claude |
 | | | | | |
 
 ---

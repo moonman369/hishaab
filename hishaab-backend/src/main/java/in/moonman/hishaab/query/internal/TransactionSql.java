@@ -54,7 +54,7 @@ final class TransactionSql {
         }
         List<String> where = new ArrayList<>();
         List<Object> args = new ArrayList<>();
-        filters(f == null ? Filter.none() : f, where, args);
+        filters(f == null ? Filter.none() : f, true, where, args);
 
         if (cursor != null && !cursor.isBlank()) {
             Cursor c = Cursor.decode(cursor);
@@ -72,7 +72,11 @@ final class TransactionSql {
         return new Query(sql, args);
     }
 
-    private static void filters(Filter f, List<String> where, List<Object> args) {
+    /**
+     * The WHERE clauses for a filter over {@code transaction t LEFT JOIN merchant m}. {@code withStatus=false}
+     * leaves status out (the summary decides statuses itself, SPEC-041).
+     */
+    static void filters(Filter f, boolean withStatus, List<String> where, List<Object> args) {
         if (f.from() != null && f.to() != null && f.from().isAfter(f.to())) {
             throw invalid("'from' must not be after 'to'");
         }
@@ -121,9 +125,11 @@ final class TransactionSql {
                 case BOTH -> sms + " AND " + email;
             });
         }
-        Set<String> statuses = f.statuses() == null || f.statuses().isEmpty()
+        if (withStatus) {
+            Set<String> statuses = f.statuses() == null || f.statuses().isEmpty()
                 ? TransactionQuery.DEFAULT_STATUSES : f.statuses();
-        in(where, args, "t.status", checked(statuses, TransactionQuery.STATUSES, "status"));
+            in(where, args, "t.status", checked(statuses, TransactionQuery.STATUSES, "status"));
+        }
         in(where, args, "t.category_source", checked(f.categorySources(), TransactionQuery.CATEGORY_SOURCES,
                 "categorySource"));
         if (f.q() != null && !f.q().isBlank()) {
