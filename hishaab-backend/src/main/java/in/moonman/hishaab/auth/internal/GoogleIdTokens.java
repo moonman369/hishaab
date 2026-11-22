@@ -31,6 +31,7 @@ class GoogleIdTokens {
     private final JwtDecoder decoder;
     private final List<String> clientIds;
 
+    @org.springframework.beans.factory.annotation.Autowired
     GoogleIdTokens(AuthProperties props) {
         this(NimbusJwtDecoder.withJwkSetUri(GOOGLE_JWKS).build(), props);
     }

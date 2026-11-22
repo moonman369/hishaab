@@ -115,7 +115,7 @@ class JdbcAuthStore {
             audit.record("system", "refresh_token", family.toString(), "FAMILY_REVOKED_ON_REUSE", null, null);
             throw unauthorized("REFRESH_TOKEN_REUSED", "this refresh token was already used; sign in again");
         }
-        if (((OffsetDateTime) row.get("expires_at")).toInstant().isBefore(clock.instant())) {
+        if (((java.sql.Timestamp) row.get("expires_at")).toInstant().isBefore(clock.instant())) {
             throw unauthorized("INVALID_REFRESH_TOKEN", "refresh token has expired");
         }
         TokenPair pair = issuePair((UUID) row.get("user_id"), family);

@@ -45,6 +45,9 @@ class OpenApiConfig {
     }
 
     static final String PROBLEM = "ProblemDetail";
+    /** Sign-in endpoints that need no credentials (SPEC-050). */
+    private static final java.util.Set<String> PUBLIC = java.util.Set.of("/api/v1/auth/mobile/google",
+            "/api/v1/auth/refresh", "/api/v1/auth/logout");
     private static final String REF = "#/components/schemas/";
     private static final List<String> SUFFIXES = List.of("Controller", "Service", "Query", "Editor", "Ops");
 
@@ -55,8 +58,16 @@ class OpenApiConfig {
                         .description("Personal finance backend. Money is integer paise; times are ISO-8601."))
                 .servers(List.of(new Server().url("/"))) // stable file: no host or port in the contract
                 .components(new Components()
+                        .addSecuritySchemes("bearerAuth", new SecurityScheme().type(SecurityScheme.Type.HTTP)
+                                .scheme("bearer").bearerFormat("JWT")
+                                .description("App access token from POST /api/v1/auth/mobile/google (15 min)"))
+                        .addSecuritySchemes("apiToken", new SecurityScheme().type(SecurityScheme.Type.HTTP)
+                                .scheme("bearer").description("API token (hat_…), limited to its scopes"))
+                        .addSecuritySchemes("sessionCookie", new SecurityScheme().type(SecurityScheme.Type.APIKEY)
+                                .in(SecurityScheme.In.COOKIE).name("JSESSIONID")
+                                .description("Browser session after Google login; writes need the X-XSRF-TOKEN header"))
                         .addSecuritySchemes("basicAuth", new SecurityScheme().type(SecurityScheme.Type.HTTP)
-                                .scheme("basic").description("User login (dev/test until SPEC-050)"))
+                                .scheme("basic").description("Password login (one user; HTTPS-only in prod)"))
                         .addSecuritySchemes("deviceToken", new SecurityScheme().type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer").description("Phone upload token (hdt_…)")));
     }
@@ -78,7 +89,10 @@ class OpenApiConfig {
         item.readOperationsMap().forEach((method, op) -> {
             boolean device = path.startsWith("/api/v1/ingest/") || path.startsWith("/api/v1/device/")
                     || (path.equals("/api/v1/devices/me") && method == PathItem.HttpMethod.PATCH);
-            op.setSecurity(List.of(new SecurityRequirement().addList(device ? "deviceToken" : "basicAuth")));
+            boolean open = PUBLIC.contains(path);
+            op.setSecurity(open ? List.of() : device ? List.of(new SecurityRequirement().addList("deviceToken"))
+                    : List.of(new SecurityRequirement().addList("bearerAuth"), new SecurityRequirement().addList("apiToken"),
+                            new SecurityRequirement().addList("sessionCookie"), new SecurityRequirement().addList("basicAuth")));
             ApiResponses responses = op.getResponses() == null ? new ApiResponses() : op.getResponses();
             error(responses, "400", "Invalid request (VALIDATION_FAILED and endpoint-specific codes)");
             error(responses, "401", "Not signed in");

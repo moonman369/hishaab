@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Brute-force brake for password login: {@value #MAX_FAILURES} wrong passwords within {@link #WINDOW} for one
- * user name, or from one address, lock that name / address out for {@link #LOCK}. In memory (one instance).
+ * user name from one address lock that pair out for {@link #LOCK}. Per pair, so an attacker cannot lock you out
+ * from your own address by guessing elsewhere. In memory (one instance).
  */
 @Component
 class LoginThrottle {
@@ -35,17 +36,16 @@ class LoginThrottle {
 
     boolean isLocked(String username, String address) {
         Instant now = clock.instant();
-        return locked("u:" + key(username), now) || locked("a:" + address, now);
+        return locked(key(username, address), now);
     }
 
     void failure(String username, String address) {
-        record("u:" + key(username));
-        record("a:" + address);
+        record(key(username, address));
     }
 
-    void success(String username) {
-        failures.remove("u:" + key(username));
-        lockedUntil.remove("u:" + key(username));
+    void success(String username, String address) {
+        failures.remove(key(username, address));
+        lockedUntil.remove(key(username, address));
     }
 
     @EventListener
@@ -58,7 +58,7 @@ class LoginThrottle {
     @EventListener
     void on(AuthenticationSuccessEvent event) {
         if (event.getAuthentication() instanceof UsernamePasswordAuthenticationToken token) {
-            success(token.getName());
+            success(token.getName(), address(token.getDetails()));
         }
     }
 
@@ -89,8 +89,8 @@ class LoginThrottle {
         return true;
     }
 
-    private static String key(String username) {
-        return username == null ? "" : username.strip().toLowerCase(java.util.Locale.ROOT);
+    private static String key(String username, String address) {
+        return (username == null ? "" : username.strip().toLowerCase(java.util.Locale.ROOT)) + "|" + address;
     }
 
     private static String address(Object details) {

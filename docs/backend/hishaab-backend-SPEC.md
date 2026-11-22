@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V18) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V19) |
 
 ### 2.5 Global Definition of Done
 
@@ -174,7 +174,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-042 | Edit, split, merge | 034 | DONE (MANUAL_FIELDS → manual transactions) |
 | | SPEC-043 | Categories & rules CRUD | 031 | DONE (UNKNOWN_CATEGORY questions + resolver → 061) |
 | | SPEC-044 | OpenAPI contract | 040 | DONE (CI `git diff` step → 090) |
-| | SPEC-050 | Auth (Google, mobile, tokens, dev login) | 010 | TODO |
+| | SPEC-050 | Auth (Google, mobile, tokens, dev login) | 010 | DONE (real Google client ids → you; web login untested until then) |
 | 5 AI | SPEC-060 | LLM gateway | 001 | TODO |
 | | SPEC-061 | Categoriser (rules + AI) | 043, 060 | TODO |
 | | SPEC-062 | LLM fallback parser | 060, 033 | TODO |
@@ -254,7 +254,7 @@ All errors return `application/problem+json`:
 - Packages from §2.3 created (with `package-info.java` marking each as a Modulith application module).
 - `shared` package: `Money`, `Ids`, `ProblemDetail` advice, `Cursor` encode/decode.
 - `application.yml` with `dev`, `test`, `prod` profiles; DB settings from env vars.
-- Health endpoint open; everything else authenticated (temporary basic auth in `dev`).
+- Health endpoint open; everything else authenticated (SPEC-050: Google, app tokens, API tokens, password login).
 - Testcontainers base class for integration tests.
 - `.env.example`, `.gitignore`.
 
@@ -379,7 +379,7 @@ ALTER TABLE raw_message ADD COLUMN device_id UUID REFERENCES device(id);
 - AC-010-3 After revoke, the same token on `/device/config` → 401.
 - AC-010-4 `/device/config` returns current settings values and the device's `cursorMs`.
 
-**Note:** until SPEC-050, "user auth" = the temporary dev basic auth.
+**Note:** "user auth" = any SPEC-050 sign-in as you (password login, Google session, app access token, or an API token with the needed scope).
 
 **Tasks**
 - [x] Migration
@@ -1398,9 +1398,9 @@ Settings (SPEC-001 keys): `investments.windowDaysBefore` = `2`, `investments.win
 | `POST /api/v1/auth/refresh` | all | New pair; old refresh token revoked (rotation) |
 | API token `Authorization: Bearer hat_...` | all | Scoped access |
 | Device token `hdt_...` | all | `DEVICE` role (SPEC-010) |
-| Form login (email + password) | **dev only** | Session cookie |
+| ~~Form login (email + password), dev only~~ → **password login (HTTP Basic), dev and — for now — prod** (Ayan, 2026-11-22) | all | No session; prod: HTTPS only, throttled, user = allowed email, password ≥ 16 chars, off with `HISHAAB_PASSWORD_LOGIN=false` |
 
-**Data** — `V13__auth.sql`: `app_user(id, email, created_at)`, `refresh_token(id, user_id, token_hash, expires_at, revoked_at)`, `api_token(id, name, token_hash, scopes TEXT[], created_at, revoked_at, last_used_at)`.
+**Data** — built as `V19__auth.sql` (planned as `V13__auth.sql`): `app_user(id, email, created_at)`, `refresh_token(id, user_id, token_hash, expires_at, revoked_at)`, `api_token(id, name, token_hash, scopes TEXT[], created_at, revoked_at, last_used_at)`.
 
 **Rules**
 - R-050-1 Only `hishaab.auth.allowedEmail` (env `HISHAAB_ALLOWED_EMAIL`) may log in; any other Google account → 403 and nothing stored.
@@ -1408,23 +1408,36 @@ Settings (SPEC-001 keys): `investments.windowDaysBefore` = `2`, `investments.win
 - R-050-2a Login asks only for identity scopes (`openid email profile`), **never Gmail access**. Gmail is a separate, optional consent in SPEC-020.
 - R-050-3 JWT signed with a key from env (`HISHAAB_JWT_KEY`); never a hard-coded key.
 - R-050-4 Refresh token reuse after rotation → revoke the whole family, 401.
-- R-050-5 The form-login endpoint and its security config bean exist **only** under `@Profile("dev")`. In `prod`, `/login` with a password returns 404.
+- R-050-5 ~~The form-login endpoint exists only under `@Profile("dev")`; in prod a password returns 404.~~ **Amended (Ayan, 2026-11-22):** password login stays in prod for now. In prod: refused over plain HTTP (403 `HTTPS_REQUIRED`, `X-Forwarded-Proto` honoured), the app refuses to start unless the user name is `HISHAAB_ALLOWED_EMAIL` and the password has ≥ 16 characters, and 5 wrong passwords in 15 min lock that user name from that address for 15 min (429 `TOO_MANY_ATTEMPTS`). `HISHAAB_PASSWORD_LOGIN=false` turns it off.
 - R-050-6 CSRF protection on for cookie sessions; off for bearer-token requests.
 - R-050-7 API token scopes: `read`, `write`, `admin`. `admin` needed for `/admin/**`.
 
+- R-050-8 **As built:**
+  - One security chain. `Bearer hdt_…` → device; `Bearer hat_…` → API token (its scopes); `Bearer <jwt>` → app access token (HS256, `iss=hishaab`, 15 min, all scopes); Google web login → session cookie; HTTP Basic → password login.
+  - Scopes everywhere: GET/HEAD need `read`, other methods `write`, `/api/v1/admin/**` and `/api/v1/api-tokens/**` need `admin`. Every way of signing in as you, except an API token, has all three.
+  - Endpoints:
+    - `POST /api/v1/auth/mobile/google {idToken}` → `{tokenType, accessToken, accessTokenExpiresAt, refreshToken (hrt_…), refreshTokenExpiresAt}`; `POST /api/v1/auth/refresh {refreshToken}`; `POST /api/v1/auth/logout {refreshToken?}` (204; ends the token family and/or the browser session) — all three need no credentials.
+    - `GET /api/v1/auth/me` → `{name, method, scopes}`.
+    - `POST/GET /api/v1/api-tokens`, `DELETE /api/v1/api-tokens/{id}` (the token is shown once).
+  - Google ID tokens: Google's JWKS (fetched on first use), issuer `accounts.google.com`, `aud` ∈ `HISHAAB_GOOGLE_CLIENT_IDS`, not expired, `email_verified` → else 401 `INVALID_ID_TOKEN`. Not the allowed email → 403 `ACCOUNT_NOT_ALLOWED`, nothing stored.
+  - Refresh rotation: each use spends the token and issues a new pair in the same family. A spent token used again → the whole family revoked, 401 `REFRESH_TOKEN_REUSED`.
+  - Web login is only wired when `HISHAAB_GOOGLE_WEB_CLIENT_ID` is set (scopes `openid email profile`). Sessions are `HttpOnly`/`Secure`/`SameSite=Lax` in prod. CSRF (cookie `XSRF-TOKEN`, header `X-XSRF-TOKEN`) applies only to requests riding a session without an `Authorization` header. API calls never create sessions.
+  - `HISHAAB_JWT_KEY` (≥ 32 bytes) is required in prod. Elsewhere a missing key means a random key per start.
+  - All values come from env (`.env.example` lists them, with placeholders).
+
 **Acceptance criteria**
 - AC-050-1 Allowed email → logged in; another email → 403, no `app_user` row.
-- AC-050-2 In `prod` profile, password login path → 404 (test with profile override).
+- AC-050-2 *(amended)* With the prod settings, password login over plain HTTP → 403 `HTTPS_REQUIRED`; behind an HTTPS proxy it works; a weak prod password or a user name other than the allowed email stops start-up.
 - AC-050-3 Reusing a rotated refresh token → 401 and the newer token is also revoked.
 - AC-050-4 `read`-scoped API token on `PATCH /transactions/{id}` → 403.
 
 **Tasks**
-- [ ] Migration
-- [ ] Google login (web) + allowlist
-- [ ] Mobile token exchange + JWT + refresh rotation
-- [ ] API tokens
-- [ ] Dev-only form login
-- [ ] Replace SPEC-000 temporary basic auth
+- [x] Migration
+- [x] Google login (web) + allowlist
+- [x] Mobile token exchange + JWT + refresh rotation
+- [x] API tokens
+- [x] ~~Dev-only form login~~ → password login kept in all profiles, hardened for prod (Ayan, 2026-11-22)
+- [x] SPEC-000 basic auth → the password login above
 
 ---
 
@@ -1722,6 +1735,10 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-22 | 041 | **A refund is linked to the actual spend, but its amount counts in the month it arrives** (cash flow): it reduces spend in its own period, under the purchase's merchant and category | Ayan's verdict on the open question | Ayan |
 | 2026-11-22 | 044 | The contract file is written by an IT against the real app (no extra Maven plugin); CI drift check = `-Dopenapi.check=true` | `springdoc-openapi-maven-plugin` would need another unapproved plugin and a second app start | Claude |
 | 2026-11-22 | 044 | Explicit `operationId` on all 48 endpoints; schema names from FQN, renamed to readable unique names | Stable client method names; records like `AccountRef` exist in two modules and must not merge | Claude |
+| 2026-11-22 | 050 | **Password login stays in prod for now** (amends HLD D-14, R-050-5, AC-050-2): HTTPS only, user name = allowed email, password ≥ 16 chars (start-up check), throttled per user name + address, off with `HISHAAB_PASSWORD_LOGIN=false` | Owner's decision; the guards keep the risk small until Google login is set up | Ayan |
+| 2026-11-22 | 050 | Mobile sign-in = Google ID token → our 15-min JWT + rotating 30-day refresh token with reuse detection (the SPEC design, confirmed as standard practice) | Revocable, short-lived, no Google round-trip per request | Ayan / Claude |
+| 2026-11-22 | 050 | Google settings are env placeholders; web login is switched on only when a web client id is set; tests sign "Google" tokens with a test RSA key | No real client ids yet | Ayan |
+| 2026-11-22 | 050 | Login throttle locks a (user name, address) pair, not a whole address or user | An attacker cannot lock you out from your own address; one address cannot keep guessing | Claude |
 | | | | | |
 
 ---

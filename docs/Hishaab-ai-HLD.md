@@ -87,7 +87,7 @@ Every big decision, in one place. If code and this table disagree, update one of
 | D-11 | **AI categorises only unknown merchants**; your edits become rules | Same merchant must always get the same category; lower cost and less data sent out. | AI on every transaction |
 | D-12 | **Gemini on a billed (paid) Cloud project** | Free tier lets Google use prompts to improve its products. | Gemini free tier |
 | D-13 | **Chat uses tools over SQL, not RAG** | Data is rows and numbers; SQL is exact, vector search is not. | RAG over transactions |
-| D-14 | **Login: Google OAuth (your email only) + passkeys via Google.** Email/password **only in dev profile.** No mobile OTP. | One user; SMS OTP is weak (SIM swap) and needs DLT paperwork. | Mobile OTP; password login in prod |
+| D-14 | **Login: Google OAuth (your email only) + passkeys via Google.** Email/password in dev — **and, for now, in prod** (Ayan, 2026-11-22: HTTPS only, allowed email only, long password, throttled, one switch to turn it off). No mobile OTP. | One user; SMS OTP is weak (SIM swap) and needs DLT paperwork. | Mobile OTP; password login in prod |
 | D-15 | **Android app = Expo (React Native) + small Kotlin module** for SMS + scheduling | Share React code with web; cloud builds (EAS) avoid heavy local Android tooling. | Native-only app; Flutter |
 | D-16 | **Web app = Vite + React** | Mature chart/table libraries; same language as mobile. | Flutter web |
 | D-17 | **Monorepo** with shared `api`, `core`, `tokens` packages | Types and logic shared; screens built per platform. | Fully shared UI (react-native-web) |
