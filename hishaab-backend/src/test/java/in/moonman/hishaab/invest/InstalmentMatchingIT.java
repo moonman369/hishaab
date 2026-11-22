@@ -58,7 +58,7 @@ class InstalmentMatchingIT extends IntegrationTest {
         deactivateAllInvestments();
         last4 = String.valueOf(NEXT.getAndIncrement());
         account = accounts.resolve(Bank.SBI, last4, AccountType.SAVINGS).orElseThrow().id();
-        rupees = 1_000 + ThreadLocalRandom.current().nextInt(4_000); // tolerance stays < 1 rupee (AC-046-9)
+        rupees = 1_000 + ThreadLocalRandom.current().nextInt(4_000);
         tag = UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
     }
 
@@ -251,7 +251,7 @@ class InstalmentMatchingIT extends IntegrationTest {
     void AC_046_09_allotmentOutsideToleranceIsNotMatchedAndSuggestsASchedule() {
         String folio = folio();
         UUID sip = sip(rupees * 100, List.of(folio));
-        String allotment = allotment((rupees - 1) + ".00", folio, DUE);
+        String allotment = allotment((rupees * 98 / 100) + ".00", folio, DUE); // 2% short: beyond the 1% tolerance
 
         processing.processPending();
 

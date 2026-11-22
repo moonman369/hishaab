@@ -46,7 +46,7 @@ public abstract class IntegrationTest {
                              ('scan.serverDelayMinutes', '15'), ('senders.allowlist', '["*"]'),
                              ('match.smsEmailWindowMinutes', '180'), ('ai.categoryConfidenceMin', '0.80'),
                              ('backfill.days', '31'), ('balance.staleDays', '14'), ('investments.horizonDays', '45'), ('investments.windowDaysBefore', '2'),
-                             ('investments.windowDaysAfter', '5'), ('investments.amcTolerancePpm', '100'),
+                             ('investments.windowDaysAfter', '5'), ('investments.amcTolerancePpm', '10000'),
                              ('investments.sipHints', '["SIP","NACH","ACH","MUTUAL FUND","FOLIO","BSE STAR","CAMS","KFIN","ICCL"]')) AS d(key, value)
                 WHERE s.key = d.key""");
     }

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** SPEC-046 R-046-2..8, the pure decision rules. Synthetic folios and names only (HLD D-25). */
 class InstalmentMatcherTest {
 
-    private static final Rules RULES = new Rules(2, 5, 100);
+    private static final Rules RULES = new Rules(2, 5, 10_000); // 1%
     private static final LocalDate DUE = LocalDate.of(2026, 11, 5);
     private static final UUID SBI = UUID.randomUUID();
     private static final List<String> HINTS =
@@ -71,8 +71,9 @@ class InstalmentMatcherTest {
 
     @Test
     void AC_046_09_allotmentOutsideToleranceIsNotAMatch() {
-        assertThat(InstalmentMatcher.amountMatches(EvidenceKind.AMC_CONFIRMATION, 100_000, 99_900, 100)).isFalse();
-        assertThat(InstalmentMatcher.candidates(allotment(99_900, "folio 7000123/38"), List.of(sip(100_000)), RULES))
+        assertThat(InstalmentMatcher.amountMatches(EvidenceKind.AMC_CONFIRMATION, 100_000, 99_000, 10_000)).isTrue();
+        assertThat(InstalmentMatcher.amountMatches(EvidenceKind.AMC_CONFIRMATION, 100_000, 98_999, 10_000)).isFalse();
+        assertThat(InstalmentMatcher.candidates(allotment(98_900, "folio 7000123/38"), List.of(sip(100_000)), RULES))
                 .isEmpty();
     }
 
