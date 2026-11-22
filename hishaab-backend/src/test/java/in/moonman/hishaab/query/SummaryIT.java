@@ -112,6 +112,29 @@ class SummaryIT extends IntegrationTest {
     }
 
     @Test
+    void aRefundCountsInTheMonthItArrivesUnderThePurchasesCategory() {
+        UUID food = category("Food " + tag, null);
+        UUID shop = merchant("Shop " + tag);
+        UUID purchase = txn(80_000, "DR", "SPEND", "CONFIRMED", "2026-11-20T06:00:00Z", food, shop, null);
+        txn(30_000, "CR", "REFUND", "CONFIRMED", "2026-12-03T06:00:00Z", null, shop, purchase);
+        txn(10_000, "DR", "SPEND", "CONFIRMED", "2026-12-05T06:00:00Z", null, null, null);
+
+        JsonNode nov = summary(NOV + "&accountId=" + account + "&groupBy=category");
+        JsonNode dec = summary("from=2026-12-01&to=2026-12-31&accountId=" + account + "&groupBy=category");
+
+        assertThat(nov.path("spentPaise").asLong()).isEqualTo(80_000);
+        assertThat(nov.path("refundsPaise").asLong()).isZero();
+        assertThat(dec.path("spentPaise").asLong()).isEqualTo(10_000 - 30_000);
+        assertThat(dec.path("refundsPaise").asLong()).isEqualTo(30_000);
+        assertThat(groups(dec)).containsEntry("Food " + tag, -30_000L).containsEntry("Uncategorised", 10_000L);
+        assertThat(groups(summary("from=2026-12-01&to=2026-12-31&accountId=" + account + "&groupBy=month")))
+                .containsExactly(Map.entry("2026-12", -20_000L));
+        // the purchase's category decides where the refund lands, even when filtering by category
+        assertThat(summary("from=2026-12-01&to=2026-12-31&accountId=" + account + "&categoryId=" + food)
+                .path("spentPaise").asLong()).isEqualTo(-30_000);
+    }
+
+    @Test
     void withoutDatesTheCurrentMonthIsUsed() {
         JsonNode s = summary("accountId=" + account);
 

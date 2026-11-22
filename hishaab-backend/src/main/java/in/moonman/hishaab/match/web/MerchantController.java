@@ -1,5 +1,6 @@
 package in.moonman.hishaab.match.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.match.MerchantService;
 import in.moonman.hishaab.match.MerchantService.MerchantType;
 import in.moonman.hishaab.match.MerchantService.MerchantView;
@@ -31,17 +32,20 @@ class MerchantController {
         this.merchants = merchants;
     }
 
+    @Operation(operationId = "searchMerchants")
     @GetMapping
     List<MerchantView> search(@RequestParam(defaultValue = "") String q,
                               @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
         return merchants.search(q, limit);
     }
 
+    @Operation(operationId = "updateMerchant")
     @PatchMapping("/{id}")
     MerchantView update(@PathVariable UUID id, @Valid @RequestBody UpdateRequest request) {
         return merchants.update(id, request.name(), request.type(), request.alwaysAsk());
     }
 
+    @Operation(operationId = "mergeMerchant")
     @PostMapping("/{id}/merge-into/{targetId}")
     MerchantView merge(@PathVariable UUID id, @PathVariable UUID targetId) {
         return merchants.merge(id, targetId);

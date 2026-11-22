@@ -7,3 +7,7 @@ hishaab:
 logging:
   level:
     in.moonman.hishaab: DEBUG
+
+springdoc:
+  swagger-ui:
+    enabled: true                      # R-044-4: only in dev

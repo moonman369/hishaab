@@ -1,5 +1,6 @@
 package in.moonman.hishaab.edit.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.categorise.CategoryService;
 import in.moonman.hishaab.match.TransactionEditor;
 import in.moonman.hishaab.match.TransactionEditor.SplitPart;
@@ -42,6 +43,7 @@ class TransactionEditController {
     }
 
     /** {@code {categoryId?, categoryScope?: "THIS"|"ALWAYS", applyPast?, kind?, note?, hidden?}}. */
+    @Operation(operationId = "updateTransaction")
     @PatchMapping("/{id}")
     @Transactional
     public Detail patch(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
@@ -86,6 +88,7 @@ class TransactionEditController {
     }
 
     /** {@code {parts:[{amountPaise, categoryId?, note?}]}} → {@code {transactionId, partIds}}. */
+    @Operation(operationId = "splitTransaction")
     @PostMapping("/{id}/split")
     @SuppressWarnings("unchecked")
     public Map<String, Object> split(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
@@ -108,6 +111,7 @@ class TransactionEditController {
     }
 
     /** {@code {ids:[a, b]}} → the surviving transaction. */
+    @Operation(operationId = "mergeTransactions")
     @PostMapping("/merge")
     public Detail merge(@RequestBody Map<String, Object> body) {
         List<UUID> ids = uuids(body.get("ids"), "ids");
@@ -118,6 +122,7 @@ class TransactionEditController {
     }
 
     /** {@code {evidenceIds:[...]}} → {@code {transactionId, newTransactionId}}. */
+    @Operation(operationId = "unmergeTransaction")
     @PostMapping("/{id}/unmerge")
     public Map<String, Object> unmerge(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         UUID created = editor.unmerge(id, uuids(body.get("evidenceIds"), "evidenceIds"));

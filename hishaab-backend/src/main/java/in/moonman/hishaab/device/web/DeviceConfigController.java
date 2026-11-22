@@ -1,5 +1,6 @@
 package in.moonman.hishaab.device.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.device.DevicePrincipal;
 import in.moonman.hishaab.device.DeviceService;
 import in.moonman.hishaab.settings.SettingsService;
@@ -21,6 +22,7 @@ class DeviceConfigController {
         this.settings = settings;
     }
 
+    @Operation(operationId = "getDeviceConfig")
     @GetMapping("/api/v1/device/config")
     DeviceConfig config(@AuthenticationPrincipal DevicePrincipal device) {
         OptionalLong cursor = devices.smsCursorMs(device.deviceId());

@@ -1,5 +1,6 @@
 package in.moonman.hishaab.match.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.ingest.ProcessingService;
 import in.moonman.hishaab.ingest.ProcessingService.ProcessingResult;
 import in.moonman.hishaab.review.ReviewService;
@@ -33,6 +34,7 @@ class RebuildController {
                           int errors) {
     }
 
+    @Operation(operationId = "rebuildDerivedData")
     @PostMapping("/api/v1/admin/rebuild")
     RebuildSummary rebuild() {
         long before = transactions();

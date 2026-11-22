@@ -47,3 +47,13 @@ hishaab:
 logging:
   level:
     root: INFO
+
+# SPEC-044: the API contract. /v3/api-docs needs a signed-in user like every other path; Swagger UI is dev-only.
+springdoc:
+  paths-to-match: /api/**
+  use-fqn: true                        # no two records share a schema; OpenApiConfig renames them readably
+  writer-with-order-by-keys: true
+  override-with-generic-response: false
+  default-produces-media-type: application/json
+  swagger-ui:
+    enabled: false

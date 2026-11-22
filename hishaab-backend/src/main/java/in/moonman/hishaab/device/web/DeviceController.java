@@ -1,5 +1,6 @@
 package in.moonman.hishaab.device.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.device.DevicePrincipal;
 import in.moonman.hishaab.device.DeviceService;
 import in.moonman.hishaab.device.DeviceService.CreatedDevice;
@@ -35,23 +36,27 @@ class DeviceController {
         this.devices = devices;
     }
 
+    @Operation(operationId = "registerDevice")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     CreatedDevice register(@Valid @RequestBody RegisterDeviceRequest request) {
         return devices.register(request.name());
     }
 
+    @Operation(operationId = "listDevices")
     @GetMapping
     List<DeviceView> list() {
         return devices.list();
     }
 
+    @Operation(operationId = "revokeDevice")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void revoke(@PathVariable UUID id) {
         devices.revoke(id);
     }
 
+    @Operation(operationId = "updateCurrentDevice")
     @PatchMapping("/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void updateMe(@AuthenticationPrincipal DevicePrincipal device, @Valid @RequestBody UpdateMeRequest request) {

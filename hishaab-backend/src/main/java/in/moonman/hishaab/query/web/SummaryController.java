@@ -1,5 +1,6 @@
 package in.moonman.hishaab.query.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.query.SummaryQuery;
 import in.moonman.hishaab.query.SummaryQuery.GroupBy;
 import in.moonman.hishaab.query.SummaryQuery.Summary;
@@ -19,6 +20,7 @@ class SummaryController {
         this.summaries = summaries;
     }
 
+    @Operation(operationId = "getSummary")
     @GetMapping("/api/v1/summary")
     Summary summary(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
                     @RequestParam(required = false) String direction,

@@ -3,6 +3,7 @@ package in.moonman.hishaab.query.internal;
 import in.moonman.hishaab.query.SummaryQuery;
 import in.moonman.hishaab.query.TransactionQuery.Filter;
 import in.moonman.hishaab.review.ReviewService;
+import in.moonman.hishaab.shared.Direction;
 import in.moonman.hishaab.shared.TimeConfig;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -10,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,13 +22,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class JdbcSummaryQuery implements SummaryQuery {
 
-    /** Confirmed spend debits with their linked confirmed refunds subtracted (R-041-1). */
-    private static final String SPEND = """
-            spend AS (
-              SELECT f.*, COALESCE((SELECT sum(r.amount_paise) FROM transaction r
-                                    WHERE r.linked_txn_id = f.id AND r.kind = 'REFUND' AND r.direction = 'CR'
-                                      AND r.status = 'CONFIRMED'), 0) AS refunded
-              FROM f WHERE f.direction = 'DR' AND f.kind = 'SPEND' AND f.status = 'CONFIRMED')""";
+    /**
+     * R-041-1 as decided by Ayan (2026-11-22): spend lines are confirmed SPEND debits (+amount) and the confirmed
+     * refunds linked to them (-amount). A refund keeps the purchase's merchant and category (it is linked to the
+     * actual spend) but counts on its own date and account (the month's cash flow).
+     */
+    private static final String LINES = """
+            lines AS (
+              SELECT d.id, d.amount_paise, d.direction, d.txn_time, d.account_id, d.merchant_id, d.category_id,
+                     d.category_source, d.channel, d.kind, d.status, d.note, d.ref_no, d.amount_paise AS delta
+              FROM transaction d WHERE d.direction = 'DR' AND d.kind = 'SPEND' AND d.status = 'CONFIRMED'
+              UNION ALL
+              SELECT r.id, r.amount_paise, r.direction, r.txn_time, r.account_id, d.merchant_id, d.category_id,
+                     d.category_source, r.channel, r.kind, r.status, r.note, r.ref_no, -r.amount_paise AS delta
+              FROM transaction r JOIN transaction d ON d.id = r.linked_txn_id
+              WHERE r.kind = 'REFUND' AND r.direction = 'CR' AND r.status = 'CONFIRMED'
+                AND d.direction = 'DR' AND d.kind = 'SPEND' AND d.status = 'CONFIRMED')""";
 
     private final JdbcTemplate jdbc;
     private final ReviewService review;
@@ -45,14 +56,27 @@ class JdbcSummaryQuery implements SummaryQuery {
         List<String> where = new ArrayList<>();
         List<Object> args = new ArrayList<>();
         TransactionSql.filters(f, false, where, args);
+        // Spend lines take every filter except direction and kind: spend is DR/SPEND by definition, so a filter
+        // that excludes those excludes all spend.
+        List<String> lineWhere = new ArrayList<>();
+        TransactionSql.filters(new Filter(f.from(), f.to(), null, Set.of(), f.accountIds(), f.categoryIds(),
+                f.merchantIds(), f.minPaise(), f.maxPaise(), f.channels(), f.source(), Set.of(), f.categorySources(),
+                f.q()), false, lineWhere, args);
+        boolean spendExcluded = f.direction() == Direction.CR
+                || f.kinds() != null && !f.kinds().isEmpty() && !f.kinds().contains("SPEND");
+        if (spendExcluded) {
+            lineWhere.add("FALSE");
+        }
         String base = "WITH f AS (SELECT t.* FROM transaction t LEFT JOIN merchant m ON m.id = t.merchant_id"
-                + (where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where)) + ")";
+                + (where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where)) + "),\n" + LINES
+                + ",\nspend AS (SELECT t.* FROM lines t LEFT JOIN merchant m ON m.id = t.merchant_id"
+                + (lineWhere.isEmpty() ? "" : " WHERE " + String.join(" AND ", lineWhere)) + ")";
 
-        Map<String, Object> totals = jdbc.queryForMap(base + ",\n" + SPEND + """
+        Map<String, Object> totals = jdbc.queryForMap(base + """
 
                 SELECT
-                  (SELECT COALESCE(sum(amount_paise - refunded), 0) FROM spend) AS spent,
-                  (SELECT COALESCE(sum(refunded), 0) FROM spend) AS refunds,
+                  (SELECT COALESCE(sum(delta), 0) FROM spend) AS spent,
+                  (SELECT COALESCE(-sum(delta) FILTER (WHERE delta < 0), 0) FROM spend) AS refunds,
                   (SELECT COALESCE(sum(amount_paise), 0) FROM f
                     WHERE direction = 'CR' AND kind = 'INCOME' AND status = 'CONFIRMED') AS received,
                   (SELECT COALESCE(sum(amount_paise), 0) FROM f WHERE status = 'PENDING') AS pending,
@@ -120,8 +144,8 @@ class JdbcSummaryQuery implements SummaryQuery {
             case MONTH -> new String[]{"to_char(" + ist + ", 'YYYY-MM')", "to_char(" + ist + ", 'YYYY-MM')", ""};
         };
         boolean time = by == GroupBy.DAY || by == GroupBy.WEEK || by == GroupBy.MONTH;
-        String sql = base + ",\n" + SPEND + "\nSELECT " + keyLabelJoin[0] + " AS key, " + keyLabelJoin[1] + " AS label, "
-                + "sum(s.amount_paise - s.refunded) AS spent, count(*) AS n FROM spend s " + keyLabelJoin[2]
+        String sql = base + "\nSELECT " + keyLabelJoin[0] + " AS key, " + keyLabelJoin[1] + " AS label, "
+                + "sum(s.delta) AS spent, count(*) FILTER (WHERE s.delta > 0) AS n FROM spend s " + keyLabelJoin[2]
                 + " GROUP BY 1, 2 ORDER BY " + (time ? "1" : "3 DESC, 2, 1");
         return jdbc.query(sql, (rs, n) -> new Group(rs.getString("key"), rs.getString("label"), rs.getLong("spent"),
                 rs.getLong("n")), args.toArray());

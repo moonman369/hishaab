@@ -18,6 +18,8 @@
     <description>Hishaab.ai backend — personal spend tracker from bank SMS and email</description>
 
     <properties>
+        <springdoc.version>3.2.0</springdoc.version>
+        <openapi.check>false</openapi.check>
         <java.version>25</java.version>
         <spring-modulith.version>2.1.2</spring-modulith.version>
     </properties>
@@ -76,6 +78,13 @@
         </dependency>
 
         <!-- Tests -->
+        <!-- SPEC-044: OpenAPI contract (approved in SPEC §2.2) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -113,6 +122,14 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <!-- SPEC-044: OpenApiContractIT writes openapi/openapi.json; -Dopenapi.check=true (CI) fails
+                             instead when the committed file is out of date (contract drift). -->
+                        <openapi.check>${openapi.check}</openapi.check>
+                        <openapi.file>${project.basedir}/openapi/openapi.json</openapi.file>
+                    </systemPropertyVariables>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

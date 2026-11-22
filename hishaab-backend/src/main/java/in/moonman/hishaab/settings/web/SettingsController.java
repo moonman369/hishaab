@@ -1,5 +1,6 @@
 package in.moonman.hishaab.settings.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.settings.SettingsService;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,11 +21,13 @@ class SettingsController {
         this.settings = settings;
     }
 
+    @Operation(operationId = "getSettings")
     @GetMapping
     Map<String, JsonNode> get() {
         return settings.all();
     }
 
+    @Operation(operationId = "updateSettings")
     @PatchMapping
     Map<String, JsonNode> patch(@RequestBody Map<String, JsonNode> changes) {
         return settings.update(changes);

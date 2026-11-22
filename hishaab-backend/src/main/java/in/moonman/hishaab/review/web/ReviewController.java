@@ -1,5 +1,6 @@
 package in.moonman.hishaab.review.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.review.ReviewService;
 import in.moonman.hishaab.review.ReviewService.ReviewItemView;
 import in.moonman.hishaab.review.ReviewService.ReviewStatus;
@@ -33,6 +34,7 @@ class ReviewController {
     }
 
     /** Newest first. Default {@code status=OPEN}; {@code status=ALL} for every status. */
+    @Operation(operationId = "listReviewItems")
     @GetMapping
     List<ReviewItemView> list(@RequestParam(defaultValue = "OPEN") String status,
                               @RequestParam(required = false) ReviewType type,
@@ -41,26 +43,31 @@ class ReviewController {
         return review.list(s, type, limit);
     }
 
+    @Operation(operationId = "countOpenReviewItems")
     @GetMapping("/count")
     Map<String, Long> count() {
         return Map.of("open", review.openCount());
     }
 
+    @Operation(operationId = "getReviewItem")
     @GetMapping("/{id}")
     ReviewItemView get(@PathVariable UUID id) {
         return review.get(id);
     }
 
+    @Operation(operationId = "resolveReviewItem")
     @PostMapping("/{id}/resolve")
     ReviewItemView resolve(@PathVariable UUID id, @Valid @RequestBody ResolveRequest request) {
         return review.resolve(id, request.resolution());
     }
 
+    @Operation(operationId = "dismissReviewItem")
     @PostMapping("/{id}/dismiss")
     ReviewItemView dismiss(@PathVariable UUID id) {
         return review.dismiss(id);
     }
 
+    @Operation(operationId = "reopenReviewItem")
     @PostMapping("/{id}/reopen")
     ReviewItemView reopen(@PathVariable UUID id) {
         return review.reopen(id);

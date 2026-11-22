@@ -173,7 +173,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-041 | Summary | 040 | DONE (`lastScanAt` → 036, `sourceMode`/`mail` → 020) |
 | | SPEC-042 | Edit, split, merge | 034 | DONE (MANUAL_FIELDS → manual transactions) |
 | | SPEC-043 | Categories & rules CRUD | 031 | DONE (UNKNOWN_CATEGORY questions + resolver → 061) |
-| | SPEC-044 | OpenAPI contract | 040 | TODO |
+| | SPEC-044 | OpenAPI contract | 040 | DONE (CI `git diff` step → 090) |
 | | SPEC-050 | Auth (Google, mobile, tokens, dev login) | 010 | TODO |
 | 5 AI | SPEC-060 | LLM gateway | 001 | TODO |
 | | SPEC-061 | Categoriser (rules + AI) | 043, 060 | TODO |
@@ -1060,7 +1060,7 @@ Response:
 ```
 
 **Rules (the definition of "spend")**
-- R-041-1 `spentPaise` = Σ `DR` where `kind=SPEND` and `status=CONFIRMED`, **minus** Σ `REFUND` (`CR`) linked to those.
+- R-041-1 `spentPaise` = Σ `DR` where `kind=SPEND` and `status=CONFIRMED`, **minus** Σ confirmed `REFUND` (`CR`) linked to such debits. **A refund counts in the period it arrives** (cash flow) but keeps the linked purchase's merchant and category (Ayan, 2026-11-22). A period or group can therefore go negative.
 - R-041-2 `receivedPaise` = Σ `CR` where `kind=INCOME` and `status=CONFIRMED`.
 - R-041-3 `TRANSFER`, `CC_PAYMENT`, `REVERSAL`, `INVESTMENT`, `HIDDEN` never count in spend or received.
 - R-041-6 `investedPaise` = Σ over instalments with status `CONFIRMED` or `MARKED_PAID` and `due_date` in the period (amount = the linked bank-debit transaction's amount if any, else `expected_paise`), plus `CONFIRMED` `INVESTMENT` transactions not linked to any instalment. Never part of `spentPaise`.
@@ -1071,7 +1071,7 @@ Response:
 - R-041-8 **As built:**
   - Public `query.SummaryQuery.summary(filter, groupBy)` in the `query` module; one repeatable-read snapshot per call.
   - Filters: the SPEC-040 filter object, except `status`, which the definitions fix. With no dates, the current IST month is used; the response echoes `from`/`to`.
-  - Refunds count against their **debit**: each confirmed SPEND debit contributes `amount − Σ confirmed REFUND credits linked to it`, in the debit's period and group. `refundsPaise` is that subtracted sum.
+  - Spend is computed from **spend lines**: every confirmed SPEND debit (+amount) and every confirmed REFUND credit linked to one (−amount). A refund line has its own date, account, channel and ref, but the purchase's merchant and category. Filters apply to the lines; `direction`/`kind` filters other than DR/SPEND exclude all spend. `refundsPaise` = Σ refund lines in the period. Groups count purchases only (`count`), but their sums include refunds.
   - `investedPaise` from instalments honours only the dates (by `due_date`) and `accountId` (the investment's account or its bank debit's). Unlinked INVESTMENT transactions honour every filter. Instalments of inactive investments still count.
   - `groupBy`:
     - `category` rolls subcategories up into their top-level category; transactions without a category go to `Uncategorised`.
@@ -1193,13 +1193,21 @@ Food (Groceries, Eating out, Delivery), Transport (Fuel, Cab, Public), Shopping,
 - R-044-3 CI fails if `openapi.json` changes without being committed (contract drift check).
 - R-044-4 Swagger UI only in `dev`.
 
+- R-044-5 **As built:**
+  - **Generation:** `springdoc-openapi-starter-webmvc-ui` 3.2.0 (built for Boot 4.1.2). Only `/api/**` is documented, as OpenAPI 3.1. `/v3/api-docs` needs a signed-in user like every other path.
+  - **The file:** `OpenApiContractIT` writes `hishaab-backend/openapi/openapi.json` during `verify` (key-sorted, LF, server `/`, so the bytes are identical on every machine). With `-Dopenapi.check=true` it fails instead when the committed file differs; that is the drift check CI runs (SPEC-090 adds `git diff --exit-code` as a second guard).
+  - **operationIds:** every endpoint has an explicit `@Operation(operationId=…)`, e.g. `listTransactions`, `resolveReviewItem`, `getSummary`; the test rejects duplicates and generated `_1` names.
+  - **Errors and security:** every operation documents `400`/`401`/`403`/`500` (plus `404` for `{id}` paths and `409` for writes) as `application/problem+json` → `ProblemDetail` (`type, title, status, detail, instance, code`). Security: `deviceToken` (bearer `hdt_…`) for device endpoints, `basicAuth` elsewhere until SPEC-050.
+  - **Schema names:** generated from fully qualified class names, then made readable: `TransactionQuery.Item` → `TransactionItem`, `SummaryQuery.Summary` → `Summary`. Same-named records never merge. Settings values (Jackson 3 `JsonNode`) are "any JSON value".
+  - **Swagger UI:** `springdoc.swagger-ui.enabled` is false except in `application-dev.yml`.
+
 **Acceptance criteria**
 - AC-044-1 `./mvnw verify` produces `openapi.json` containing all `/api/v1` paths.
 - AC-044-2 Removing a field from a response record changes the file (detected by the drift check).
 
 **Tasks**
-- [ ] Add springdoc
-- [ ] Export step + drift check
+- [x] Add springdoc
+- [x] Export step + drift check (`OpenApiContractIT`)
 
 ---
 
@@ -1702,7 +1710,7 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-21 | 043 | Rule ties: priority → MERCHANT > PERSON > KEYWORD → longer keyword → older rule; one rule per (type, value) | Deterministic winner; no two rules can disagree about the same merchant/keyword | Claude |
 | 2026-11-21 | 043 | `UNKNOWN_CATEGORY` questions (no rule / `always_ask`) moved to SPEC-061 with the AI step and resolver; uncategorised stays `NONE` until then | Opening them now would flood the queue before AI exists, and they would block PENDING transactions from confirming | Claude — Ayan confirmed 2026-11-22 |
 | 2026-11-21 | 043 | The CATEGORY applier lives in `OverrideReplayer` (match) with the other appliers; a missing category → `ORPHAN_OVERRIDE` | One replay order and one orphan path for every field | Claude |
-| 2026-11-21 | 041 | A refund reduces spend in its debit's period and group, not in the refund's own month | R-041-1 says "linked to those"; keeps group totals summing to `spentPaise` | Claude — **Ayan to confirm** |
+| 2026-11-21 | 041 | A refund reduces spend in its debit's period and group, not in the refund's own month | R-041-1 says "linked to those"; keeps group totals summing to `spentPaise` | Claude — **superseded 2026-11-22**, see the next row |
 | 2026-11-21 | 041 | `groupBy=category` groups by top-level category (subcategories roll up) | Matches the category filter including descendants; dashboard pies stay readable | Claude |
 | 2026-11-21 | 041 | Summary without dates = current IST month; `status` filter ignored | The definitions fix the statuses; a dashboard call needs no parameters | Claude |
 | 2026-11-22 | 042 | New module `edit` for the edit HTTP API; `match.TransactionEditor` + `categorise.CategoryService` do the work | `categorise` depends on `match`, so neither can host an endpoint that needs both | Claude |
@@ -1711,6 +1719,9 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-22 | 042 | `REAPPLY` moves NOTE/HIDE/KIND/CATEGORY/SPLIT edits only; merges and unmerges are redone by hand | Moving a merge to another transaction has no clear meaning | Claude |
 | 2026-11-22 | app | `IntegrationTest`-style ITs now regularly exceed the shell timeout; full `verify` (~7 min) runs in the background | Build time grew with the IT count | Claude |
 | 2026-11-22 | 012, 031, 032, 041–046 | **Verdicts from Ayan** on the open confirmations: safety-biased classifier ✔; stamp-duty tolerance **raised to 1%** (`V18`); email-never-creates-a-transaction → revisit with SPEC-020; own-transfer text hint ✔; `tracked_from` ✔; failed-debit rule ✔; UNKNOWN_CATEGORY deferred to 061 ✔. Still open: refund attributed to its debit's month (041) | Recorded as given | Ayan |
+| 2026-11-22 | 041 | **A refund is linked to the actual spend, but its amount counts in the month it arrives** (cash flow): it reduces spend in its own period, under the purchase's merchant and category | Ayan's verdict on the open question | Ayan |
+| 2026-11-22 | 044 | The contract file is written by an IT against the real app (no extra Maven plugin); CI drift check = `-Dopenapi.check=true` | `springdoc-openapi-maven-plugin` would need another unapproved plugin and a second app start | Claude |
+| 2026-11-22 | 044 | Explicit `operationId` on all 48 endpoints; schema names from FQN, renamed to readable unique names | Stable client method names; records like `AccountRef` exist in two modules and must not merge | Claude |
 | | | | | |
 
 ---

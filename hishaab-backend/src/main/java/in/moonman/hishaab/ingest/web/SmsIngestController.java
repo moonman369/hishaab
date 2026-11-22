@@ -1,5 +1,6 @@
 package in.moonman.hishaab.ingest.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.device.DevicePrincipal;
 import in.moonman.hishaab.ingest.internal.SmsIngestService;
 import in.moonman.hishaab.ingest.internal.SmsIngestService.IncomingSms;
@@ -23,6 +24,7 @@ class SmsIngestController {
         this.ingest = ingest;
     }
 
+    @Operation(operationId = "ingestSms")
     @PostMapping("/api/v1/ingest/sms")
     IngestResult ingestSms(@AuthenticationPrincipal DevicePrincipal device, @RequestBody SmsBatch batch) {
         return ingest.ingest(device.deviceId(), batch.messages());

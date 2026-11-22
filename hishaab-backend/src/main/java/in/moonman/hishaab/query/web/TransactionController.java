@@ -1,5 +1,6 @@
 package in.moonman.hishaab.query.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import in.moonman.hishaab.query.TransactionQuery;
 import in.moonman.hishaab.query.TransactionQuery.Detail;
 import in.moonman.hishaab.query.TransactionQuery.Filter;
@@ -38,6 +39,7 @@ class TransactionController {
         this.query = query;
     }
 
+    @Operation(operationId = "listTransactions")
     @GetMapping
     Page list(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
               @RequestParam(required = false) String direction,
@@ -73,6 +75,7 @@ class TransactionController {
                 upper(status), upper(categorySource), q);
     }
 
+    @Operation(operationId = "getTransaction")
     @GetMapping("/{id}")
     Detail get(@PathVariable UUID id) {
         return query.get(id);
