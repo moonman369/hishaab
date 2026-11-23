@@ -1,4 +1,9 @@
-# Local development. Password login (temporary basic auth) is allowed only here and in tests.
+# Local development: password login, Swagger UI, debug logs. Reads hishaab-backend/.env if present
+# (KEY=value lines, see .env.example); real environment variables still win.
+spring:
+  config:
+    import: optional:file:.env[.properties]
+
 hishaab:
   security:
     basic-auth:
