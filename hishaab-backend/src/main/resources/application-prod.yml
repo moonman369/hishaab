@@ -7,6 +7,13 @@ hishaab:
       enabled: ${HISHAAB_PASSWORD_LOGIN:true}
       require-https: true
 
+# SPEC-044: no API docs in prod (the contract is committed as hishaab-backend/openapi/openapi.json).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 server:
   forward-headers-strategy: native     # TLS ends at the proxy (SPEC-090); X-Forwarded-Proto tells us it was HTTPS
   servlet:

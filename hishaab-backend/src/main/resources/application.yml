@@ -2,7 +2,7 @@ spring:
   application:
     name: hishaab-backend
   datasource:
-    url: ${HISHAAB_DB_URL:jdbc:postgresql://localhost:5432/hishaab}
+    url: ${HISHAAB_DB_URL:jdbc:postgresql://localhost:${HISHAAB_DB_PORT:5432}/${HISHAAB_DB_NAME:hishaab}}
     username: ${HISHAAB_DB_USER:hishaab}
     password: ${HISHAAB_DB_PASSWORD:}
   jpa:
@@ -56,7 +56,7 @@ logging:
   level:
     root: INFO
 
-# SPEC-044: the API contract. /v3/api-docs needs a signed-in user like every other path; Swagger UI is dev-only.
+# SPEC-044: the API contract. The docs are public (no login); Swagger UI is dev-only; prod turns both off.
 springdoc:
   paths-to-match: /api/**
   use-fqn: true                        # no two records share a schema; OpenApiConfig renames them readably
@@ -65,3 +65,9 @@ springdoc:
   default-produces-media-type: application/json
   swagger-ui:
     enabled: false
+    disable-swagger-default-url: true    # never load the demo "petstore" spec
+    query-config-enabled: false          # ignore ?url= / ?configUrl= (a link must not swap in a foreign spec)
+    persist-authorization: false         # your login is not stored in the browser's localStorage
+    display-request-duration: true
+    tags-sorter: alpha
+    operations-sorter: alpha

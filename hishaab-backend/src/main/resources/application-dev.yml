@@ -1,8 +1,9 @@
-# Local development: password login, Swagger UI, debug logs. Reads hishaab-backend/.env if present
-# (KEY=value lines, see .env.example); real environment variables still win.
+# Local development: password login, Swagger UI, debug logs. Reads the repo-root .env (KEY=value lines, see
+# .env.example) when started from hishaab-backend/ (mvnw, IDE) or from the root; real environment variables
+# (e.g. set by scripts/run-backend.ps1) still win.
 spring:
   config:
-    import: optional:file:.env[.properties]
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
 
 hishaab:
   security:

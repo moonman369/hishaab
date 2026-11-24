@@ -1194,12 +1194,12 @@ Food (Groceries, Eating out, Delivery), Transport (Fuel, Cab, Public), Shopping,
 - R-044-4 Swagger UI only in `dev`.
 
 - R-044-5 **As built:**
-  - **Generation:** `springdoc-openapi-starter-webmvc-ui` 3.2.0 (built for Boot 4.1.2). Only `/api/**` is documented, as OpenAPI 3.1. `/v3/api-docs` needs a signed-in user like every other path.
+  - **Generation:** `springdoc-openapi-starter-webmvc-ui` 3.2.0 (built for Boot 4.1.2). Only `/api/**` is documented, as OpenAPI 3.1. **The docs need no login** (`/v3/api-docs/**`, `/swagger-ui/**`; Ayan, 2026-11-23): calls made from them still do, via *Authorize*. Prod turns `/v3/api-docs` and Swagger UI off (the contract file is in the repo).
   - **The file:** `OpenApiContractIT` writes `hishaab-backend/openapi/openapi.json` during `verify` (key-sorted, LF, server `/`, so the bytes are identical on every machine). With `-Dopenapi.check=true` it fails instead when the committed file differs; that is the drift check CI runs (SPEC-090 adds `git diff --exit-code` as a second guard).
   - **operationIds:** every endpoint has an explicit `@Operation(operationId=…)`, e.g. `listTransactions`, `resolveReviewItem`, `getSummary`; the test rejects duplicates and generated `_1` names.
   - **Errors and security:** every operation documents `400`/`401`/`403`/`500` (plus `404` for `{id}` paths and `409` for writes) as `application/problem+json` → `ProblemDetail` (`type, title, status, detail, instance, code`). Security: `deviceToken` (bearer `hdt_…`) for device endpoints, `basicAuth` elsewhere until SPEC-050.
   - **Schema names:** generated from fully qualified class names, then made readable: `TransactionQuery.Item` → `TransactionItem`, `SummaryQuery.Summary` → `Summary`. Same-named records never merge. Settings values (Jackson 3 `JsonNode`) are "any JSON value".
-  - **Swagger UI:** `springdoc.swagger-ui.enabled` is false except in `application-dev.yml`.
+  - **Swagger UI:** `springdoc.swagger-ui.enabled` is false except in `application-dev.yml`; `SwaggerUiIT` checks it opens without a login.
 
 **Acceptance criteria**
 - AC-044-1 `./mvnw verify` produces `openapi.json` containing all `/api/v1` paths.
@@ -1739,6 +1739,7 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-22 | 050 | Mobile sign-in = Google ID token → our 15-min JWT + rotating 30-day refresh token with reuse detection (the SPEC design, confirmed as standard practice) | Revocable, short-lived, no Google round-trip per request | Ayan / Claude |
 | 2026-11-22 | 050 | Google settings are env placeholders; web login is switched on only when a web client id is set; tests sign "Google" tokens with a test RSA key | No real client ids yet | Ayan |
 | 2026-11-22 | 050 | Login throttle locks a (user name, address) pair, not a whole address or user | An attacker cannot lock you out from your own address; one address cannot keep guessing | Claude |
+| 2026-11-23 | 044 | API docs are public in dev/test (no login to read them); prod disables `/v3/api-docs` and Swagger UI | A docs page behind a login defeats its purpose; the API surface stays private in prod | Ayan |
 | | | | | |
 
 ---

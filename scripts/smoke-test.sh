@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Local smoke test of the running backend (dev profile). Synthetic messages only (HLD D-25).
-#   usage: scripts/smoke-test.sh [base-url]        (default http://localhost:8080)
-# Reads HISHAAB_LOGIN_USER / HISHAAB_LOGIN_PASSWORD from .env (or the environment).
+#   usage (Git Bash, from anywhere): scripts/smoke-test.sh [base-url]   (default http://localhost:8080)
+# Reads HISHAAB_LOGIN_USER / HISHAAB_LOGIN_PASSWORD from the repo-root .env (or the environment).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.."   # repo root
 BASE="${1:-http://localhost:8080}"
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 USER_NAME="${HISHAAB_LOGIN_USER:-${HISHAAB_DEV_USER:?set HISHAAB_LOGIN_USER in .env}}"

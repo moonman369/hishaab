@@ -104,6 +104,12 @@ class OpenApiContractIT extends IntegrationTest {
             assertThat(op.getValue().path("security").isArray()).as(where + " security").isTrue();
         }));
         assertThat(ids).contains("listTransactions", "resolveReviewItem", "getSummary", "splitTransaction");
+        JsonNode me = doc.path("paths").path("/api/v1/auth/me").path("get").path("security");
+        assertThat(me.get(0).has("basicAuth")).as("password login is the first way in").isTrue();
+        assertThat(doc.path("components").path("securitySchemes").has("sessionCookie"))
+                .as("Swagger cannot set cookies; no box for it").isFalse();
+        assertThat(doc.path("paths").path("/api/v1/auth/refresh").path("post").path("security").isEmpty()).isTrue();
+        assertThat(doc.path("info").path("description").asString()).contains("Authorize", "basicAuth");
     }
 
     @Test
@@ -122,6 +128,15 @@ class OpenApiContractIT extends IntegrationTest {
         assertThat(schemas.has("JsonNode")).as("free-form JSON is 'any value', not the node class").isFalse();
         assertThat(doc.path("paths").path("/api/v1/transactions").path("get").path("responses").path("200")
                 .path("content").has("application/json")).isTrue();
+    }
+
+    @Test
+    void theDocsNeedNoLoginButTheApiStillDoes() {
+        HttpResponse<String> docs = get("/v3/api-docs");
+
+        assertThat(docs.statusCode()).isEqualTo(200);
+        assertThat(json(docs).path("paths").has("/api/v1/transactions")).isTrue();
+        assertThat(get("/api/v1/transactions").statusCode()).isEqualTo(401);
     }
 
     @Test

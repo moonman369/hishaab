@@ -1,0 +1,21 @@
+name: hishaab-local
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: hishaab-local-postgres
+    environment:
+      POSTGRES_DB: ${HISHAAB_DB_NAME:-hishaab}
+      POSTGRES_USER: ${HISHAAB_DB_USER:-hishaab}
+      POSTGRES_PASSWORD: ${HISHAAB_DB_PASSWORD:?set HISHAAB_DB_PASSWORD in .env}
+    ports:
+      - "${HISHAAB_DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:   # shows up as hishaab-local_pgdata

@@ -82,6 +82,10 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/mobile/google", "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout").permitAll()
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
+                        // SPEC-044: the API docs are readable without signing in (calls made from them still need
+                        // a login, via "Authorize"). Swagger UI exists only in dev; prod turns the docs off.
+                        .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs",
+                                "/v3/api-docs/**").permitAll()
                         // R-010-3: a device may only upload SMS, read its config and update itself.
                         .requestMatchers("/api/v1/ingest/**", "/api/v1/device/**").hasRole(Roles.DEVICE)
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/devices/me").hasRole(Roles.DEVICE)

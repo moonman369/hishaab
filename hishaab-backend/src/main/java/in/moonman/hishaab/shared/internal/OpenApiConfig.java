@@ -54,22 +54,28 @@ class OpenApiConfig {
     @Bean
     OpenAPI hishaabOpenApi() {
         return new OpenAPI()
-                .info(new Info().title("Hishaab API").version("v1")
-                        .description("Personal finance backend. Money is integer paise; times are ISO-8601."))
+                .info(new Info().title("Hishaab API").version("v1").description("""
+                        Personal finance backend. Money is integer paise; times are ISO-8601.
+
+                        **Signing in here:** click **Authorize** (top right), fill in **basicAuth** with your
+                        HISHAAB_LOGIN_USER / HISHAAB_LOGIN_PASSWORD, click *Authorize*, then *Close*. Leave the other
+                        boxes empty: Swagger sends the first one that is filled in. Check with `GET /api/v1/auth/me`.
+
+                        Device endpoints (`/api/v1/ingest/**`, `/api/v1/device/**`) take a phone token instead: create
+                        one with `POST /api/v1/devices` and put it in **deviceToken**. A browser session after Google
+                        login needs nothing here (the browser sends its cookie)."""))
                 .servers(List.of(new Server().url("/"))) // stable file: no host or port in the contract
                 .components(new Components()
+                        // Order = order in the Authorize dialog; the password login first, as it is what you use here.
+                        .addSecuritySchemes("basicAuth", new SecurityScheme().type(SecurityScheme.Type.HTTP)
+                                .scheme("basic").description("Your password login (HISHAAB_LOGIN_USER / _PASSWORD)"))
                         .addSecuritySchemes("bearerAuth", new SecurityScheme().type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer").bearerFormat("JWT")
                                 .description("App access token from POST /api/v1/auth/mobile/google (15 min)"))
                         .addSecuritySchemes("apiToken", new SecurityScheme().type(SecurityScheme.Type.HTTP)
-                                .scheme("bearer").description("API token (hat_…), limited to its scopes"))
-                        .addSecuritySchemes("sessionCookie", new SecurityScheme().type(SecurityScheme.Type.APIKEY)
-                                .in(SecurityScheme.In.COOKIE).name("JSESSIONID")
-                                .description("Browser session after Google login; writes need the X-XSRF-TOKEN header"))
-                        .addSecuritySchemes("basicAuth", new SecurityScheme().type(SecurityScheme.Type.HTTP)
-                                .scheme("basic").description("Password login (one user; HTTPS-only in prod)"))
+                                .scheme("bearer").description("API token (hat_…) from POST /api/v1/api-tokens"))
                         .addSecuritySchemes("deviceToken", new SecurityScheme().type(SecurityScheme.Type.HTTP)
-                                .scheme("bearer").description("Phone upload token (hdt_…)")));
+                                .scheme("bearer").description("Phone upload token (hdt_…) from POST /api/v1/devices")));
     }
 
     @Bean
@@ -91,8 +97,9 @@ class OpenApiConfig {
                     || (path.equals("/api/v1/devices/me") && method == PathItem.HttpMethod.PATCH);
             boolean open = PUBLIC.contains(path);
             op.setSecurity(open ? List.of() : device ? List.of(new SecurityRequirement().addList("deviceToken"))
-                    : List.of(new SecurityRequirement().addList("bearerAuth"), new SecurityRequirement().addList("apiToken"),
-                            new SecurityRequirement().addList("sessionCookie"), new SecurityRequirement().addList("basicAuth")));
+                    // Any one of these; basicAuth first so a stray value in another box does not shadow it.
+                    : List.of(new SecurityRequirement().addList("basicAuth"), new SecurityRequirement().addList("bearerAuth"),
+                            new SecurityRequirement().addList("apiToken")));
             ApiResponses responses = op.getResponses() == null ? new ApiResponses() : op.getResponses();
             error(responses, "400", "Invalid request (VALIDATION_FAILED and endpoint-specific codes)");
             error(responses, "401", "Not signed in");

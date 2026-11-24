@@ -1,1 +1,6 @@
 txn_*/
+
+# Local secrets: one .env at the repo root (see .env.example). Never commit it.
+.env
+.env.*
+!.env.example
