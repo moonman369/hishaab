@@ -1,0 +1,6 @@
+# Files that run on Linux or are compared byte for byte must stay LF, also on Windows checkouts.
+*.sh                                  text eol=lf
+mvnw                                  text eol=lf
+Dockerfile                            text eol=lf
+*.conf.template                       text eol=lf
+hishaab-backend/openapi/openapi.json  text eol=lf

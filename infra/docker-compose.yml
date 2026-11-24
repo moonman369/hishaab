@@ -1,0 +1,116 @@
+# SPEC-090: production. Run with the env file that lives only on the VM (see env.prod.example):
+#   docker compose --env-file /opt/hishaab/hishaab.env -f infra/docker-compose.yml up -d --wait
+# Each service gets only the values it needs.
+name: hishaab
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${HISHAAB_DB_NAME:-hishaab}
+      POSTGRES_USER: ${HISHAAB_DB_USER:-hishaab}
+      POSTGRES_PASSWORD: ${HISHAAB_DB_PASSWORD:?set HISHAAB_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [db]                       # R-090-2: no ports, internal network only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+
+  backend:
+    image: ${HISHAAB_IMAGE:-hishaab-backend:local}
+    build: ../hishaab-backend
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod       # R-090-3
+      HISHAAB_DB_URL: jdbc:postgresql://postgres:5432/${HISHAAB_DB_NAME:-hishaab}
+      HISHAAB_DB_USER: ${HISHAAB_DB_USER:-hishaab}
+      HISHAAB_DB_PASSWORD: ${HISHAAB_DB_PASSWORD:?set HISHAAB_DB_PASSWORD}
+      HISHAAB_ALLOWED_EMAIL: ${HISHAAB_ALLOWED_EMAIL:?set HISHAAB_ALLOWED_EMAIL}
+      HISHAAB_JWT_KEY: ${HISHAAB_JWT_KEY:?set HISHAAB_JWT_KEY}
+      HISHAAB_PASSWORD_LOGIN: ${HISHAAB_PASSWORD_LOGIN:-true}
+      HISHAAB_LOGIN_USER: ${HISHAAB_LOGIN_USER:-}
+      HISHAAB_LOGIN_PASSWORD: ${HISHAAB_LOGIN_PASSWORD:-}
+      HISHAAB_GOOGLE_WEB_CLIENT_ID: ${HISHAAB_GOOGLE_WEB_CLIENT_ID:-}
+      HISHAAB_GOOGLE_WEB_CLIENT_SECRET: ${HISHAAB_GOOGLE_WEB_CLIENT_SECRET:-}
+      HISHAAB_GOOGLE_CLIENT_IDS: ${HISHAAB_GOOGLE_CLIENT_IDS:-}
+      HISHAAB_FIREBASE_CREDENTIALS: ${HISHAAB_FIREBASE_FILE:+/run/hishaab/firebase.json}
+      HISHAAB_TOKEN_ENC_KEY: ${HISHAAB_TOKEN_ENC_KEY:-}   # optional Gmail (SPEC-020)
+    volumes:
+      - ${HISHAAB_FIREBASE_FILE:-/dev/null}:/run/hishaab/firebase.json:ro
+    networks: [db, web]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      backend: {condition: service_healthy}
+    environment:
+      HISHAAB_HOST: ${HISHAAB_HOST:?set HISHAAB_HOST}
+    ports:
+      - "${HISHAAB_HTTP_PORT:-80}:80"
+      - "${HISHAAB_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/hishaab.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${HISHAAB_WEB_DIR:-./nginx/html}:/usr/share/nginx/html:ro
+      - ${HISHAAB_TLS_DIR:?folder with fullchain.pem and privkey.pem}:/etc/nginx/tls:ro
+      - ${HISHAAB_ACME_DIR:-./nginx/acme}:/var/www/acme:ro
+    networks: [web]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "--header", "Host: ${HISHAAB_HOST}", "https://127.0.0.1/actuator/health"]
+      interval: 10s
+      retries: 6
+    security_opt: ["no-new-privileges:true"]
+
+  backup:
+    image: ${HISHAAB_BACKUP_IMAGE:-hishaab-backup:local}
+    build: ./backup
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${HISHAAB_DB_NAME:-hishaab}
+      PGUSER: ${HISHAAB_DB_USER:-hishaab}
+      PGPASSWORD: ${HISHAAB_DB_PASSWORD:?set HISHAAB_DB_PASSWORD}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?age public key}
+      BACKUP_DEST: ${BACKUP_DEST:?e.g. oci:bucket/hishaab}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-20}
+      RCLONE_CONFIG_OCI_TYPE: s3
+      RCLONE_CONFIG_OCI_PROVIDER: ${BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_OCI_ENDPOINT: ${BACKUP_S3_ENDPOINT:?object storage S3 endpoint}
+      RCLONE_CONFIG_OCI_REGION: ${BACKUP_S3_REGION:-}
+      RCLONE_CONFIG_OCI_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:?access key}
+      RCLONE_CONFIG_OCI_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:?secret key}
+      RCLONE_CONFIG_OCI_NO_CHECK_BUCKET: "true"
+    networks: [db, egress]
+    healthcheck:                         # unhealthy 26 hours after the last good backup (or the container start)
+      test: ["CMD-SHELL", "find /tmp/last-success -mmin -1560 | grep -q ."]
+      interval: 30s
+      start_interval: 2s
+      start_period: 10s
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  db: {internal: true}
+  web: {}
+  egress: {}
+
+volumes:
+  pgdata:

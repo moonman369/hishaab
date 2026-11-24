@@ -4,3 +4,6 @@ txn_*/
 .env
 .env.*
 !.env.example
+
+# infra/test/e2e.sh scratch files (test certificates and keys)
+infra/test/.work/

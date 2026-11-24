@@ -1,0 +1,8 @@
+# Only for infra/test/e2e.sh: a stand-in for object storage (rclone's own S3 server).
+services:
+  s3:
+    image: ${HISHAAB_BACKUP_IMAGE}
+    command: ["sh", "-c", "mkdir -p /tmp/s3/backups && exec rclone serve s3 --addr :9000 --auth-key testkey,testsecret /tmp/s3"]
+    networks: [egress]
+  backup:
+    depends_on: [s3]

@@ -179,7 +179,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-061 | Categoriser (rules + AI) | 043, 060 | TODO |
 | | SPEC-062 | LLM fallback parser | 060, 033 | TODO |
 | 6 Chat | SPEC-070 | Chat agent & tools | 041, 060 | TODO |
-| 9 Ops | SPEC-090 | Container, deploy, backup, CI | 050 | TODO |
+| 9 Ops | SPEC-090 | Container, deploy, backup, CI | 050 | BUILT, tested locally (VM, real object storage and GitHub Actions not run yet) |
 
 Recommended order: 000 → 001 → 010 → 011 → 012 → 013 + 014 → 015 → 030 → 031 → 033 → 032 → 034 → 045 → 046 → 035 → 040 → 043 → 041 → 042 → 044 → 050 → 036 → 090 → 060 → 061 → 062 → 070. **SPEC-020 (optional Gmail)** can be built any time after 031 + 033; the app is complete without it.
 
@@ -1609,16 +1609,23 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 - R-090-3 `prod` profile active in the container.
 - R-090-4 Restore procedure documented in `infra/backup/RESTORE.md` and tested once before go-live.
 
+- R-090-5 **As built:**
+  - `hishaab-backend/Dockerfile` (not `backend/`), `infra/docker-compose.yml`, `infra/nginx/hishaab.conf.template`, `infra/backup/*`, `infra/deploy.sh`, `.github/workflows/ci.yml`, `infra/README.md`, `infra/env.prod.example`.
+  - Each container receives only its own secrets. The backend is non-root, read-only, with no capabilities. Nginx overwrites the client's `X-Forwarded-*` headers.
+  - Backups are encrypted to an age **public** key (the VM cannot read them) and uploaded through the S3 API. Old files are deleted only after the new one is verified. `restore.sh` refuses a database that has tables.
+  - Deploy runs only when the repository variable `DEPLOY_ENABLED` is `true`; it backs up first and goes back to the previous image when the new one is not healthy (migrations are not undone).
+  - Still to do before go-live: R-090-4 test restore from Oracle Object Storage, TLS certificate, first deploy.
+
 **Acceptance criteria**
-- AC-090-1 `docker compose up` on a clean VM → `/actuator/health` UP through Nginx over HTTPS.
-- AC-090-2 Backup file appears in object storage; restore into a fresh container yields the same row counts.
-- AC-090-3 CI fails on a failing test or contract drift.
+- AC-090-1 *(proven locally by `infra/test/e2e.sh`; VM pending)* `docker compose up` on a clean VM → `/actuator/health` UP through Nginx over HTTPS.
+- AC-090-2 *(proven locally against an S3 server; Oracle pending)* Backup file appears in object storage; restore into a fresh container yields the same row counts.
+- AC-090-3 *(same command run locally; GitHub run pending)* CI fails on a failing test or contract drift.
 
 **Tasks**
-- [ ] Dockerfile
-- [ ] Compose + Nginx
-- [ ] Backup + restore doc
-- [ ] CI workflows
+- [x] Dockerfile
+- [x] Compose + Nginx
+- [x] Backup + restore doc
+- [x] CI workflows
 
 ---
 
@@ -1751,6 +1758,7 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-23 | 044 | API docs are public in dev/test (no login to read them); prod disables `/v3/api-docs` and Swagger UI | A docs page behind a login defeats its purpose; the API surface stays private in prod | Ayan |
 | 2026-11-24 | 041 | A refund linked to a split purchase reduces spend, under the original's merchant and category | It was dropped because the split hides the original; which part was refunded is not guessed (H-9) | Ayan (fix) / Claude (attribution — **Ayan to confirm**) |
 | 2026-11-24 | 036 | Separate SCAN lock; counts by message arrival; temporary 00:05 instalment job and after-processing balance check removed | The scan would block itself on PROCESSING; a rebuild must not look like new spending | Claude |
+| 2026-11-24 | 090 | Backups use age public-key encryption + rclone (S3 API); deploy is off until `DEPLOY_ENABLED=true`; images for amd64 and arm64 | A stolen VM cannot read backups; pushing must not touch the VM by surprise; Oracle VMs are often ARM | Claude — **Ayan to confirm** |
 | | | | | |
 
 ---

@@ -178,6 +178,8 @@ class ScanIT extends IntegrationTest {
 
     @Test
     void AC_036_05_investmentLines() {
+        // other classes' leftovers may fall due in this very window on some dates
+        jdbc.update("UPDATE instalment SET status = 'SKIPPED', status_source = 'USER' WHERE status IN ('MISSED', 'SCHEDULED')");
         int missedBefore = jdbc.queryForObject("SELECT count(*) FROM instalment WHERE status = 'MISSED'", Integer.class);
         long amount = 700 + ThreadLocalRandom.current().nextInt(200);
         UUID confirmed = investment(amount * 100, today());
