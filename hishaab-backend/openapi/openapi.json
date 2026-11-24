@@ -856,6 +856,225 @@
         "required" : [ "resolution" ],
         "type" : "object"
       },
+      "ScanBalances" : {
+        "properties" : {
+          "gap" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ok" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stale" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanInstalments" : {
+        "properties" : {
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "paise" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanInvestments" : {
+        "properties" : {
+          "confirmed" : {
+            "$ref" : "#/components/schemas/ScanInstalments"
+          },
+          "missed" : {
+            "$ref" : "#/components/schemas/ScanInstalments"
+          },
+          "missedOpen" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "upcoming" : {
+            "$ref" : "#/components/schemas/ScanInstalments"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanReport" : {
+        "properties" : {
+          "balances" : {
+            "$ref" : "#/components/schemas/ScanBalances"
+          },
+          "day" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "emailsIn" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "errors" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "investments" : {
+            "$ref" : "#/components/schemas/ScanInvestments"
+          },
+          "mailLastFetchAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "mailStatus" : {
+            "enum" : [ "DISCONNECTED", "CONNECTED", "ERROR", "REAUTH_REQUIRED" ],
+            "type" : "string"
+          },
+          "mode" : {
+            "enum" : [ "SMS_ONLY", "SMS_AND_EMAIL" ],
+            "type" : "string"
+          },
+          "openReviewCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reviewOpened" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "smsIn" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "spentPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "txnsCreated" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "txnsMerged" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanRunPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ScanRunView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanRunStarted" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanRunView" : {
+        "properties" : {
+          "emailsIn" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "errors" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mailStatus" : {
+            "type" : "string"
+          },
+          "report" : {
+            "$ref" : "#/components/schemas/ScanReport"
+          },
+          "reviewOpened" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "smsIn" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sourceMode" : {
+            "enum" : [ "SMS_ONLY", "SMS_AND_EMAIL" ],
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "QUEUED", "RUNNING", "SUCCESS", "PARTIAL", "FAILED" ],
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ScanStep"
+            },
+            "type" : "array"
+          },
+          "trigger" : {
+            "enum" : [ "CRON", "MANUAL", "STARTUP" ],
+            "type" : "string"
+          },
+          "txnsCreated" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "txnsMerged" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "windowFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "windowTo" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanStep" : {
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "name" : {
+            "enum" : [ "MAIL", "PROCESS", "INVESTMENTS", "BALANCE", "REPORT", "PUSH" ],
+            "type" : "string"
+          },
+          "result" : {
+            "enum" : [ "OK", "SKIPPED_SMS_ONLY", "SKIPPED_NOT_CONFIGURED", "WARNING", "FAILED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "SmsIngestIncomingSms" : {
         "properties" : {
           "body" : {
@@ -5265,6 +5484,226 @@
           "apiToken" : [ ]
         } ],
         "tags" : [ "category-controller" ]
+      }
+    },
+    "/api/v1/scan-runs" : {
+      "get" : {
+        "operationId" : "listScanRuns",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScanRunPage"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Invalid request (VALIDATION_FAILED and endpoint-specific codes)"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Not signed in"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Signed in without the needed role"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Unexpected error (INTERNAL_ERROR)"
+          }
+        },
+        "security" : [ {
+          "basicAuth" : [ ]
+        }, {
+          "bearerAuth" : [ ]
+        }, {
+          "apiToken" : [ ]
+        } ],
+        "tags" : [ "scan-run-controller" ]
+      },
+      "post" : {
+        "operationId" : "startScan",
+        "responses" : {
+          "202" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScanRunStarted"
+                }
+              }
+            },
+            "description" : "Accepted"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Invalid request (VALIDATION_FAILED and endpoint-specific codes)"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Not signed in"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Signed in without the needed role"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Conflicts with the current state (e.g. REVIEW_NOT_OPEN, MERGE_MISMATCH)"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Unexpected error (INTERNAL_ERROR)"
+          }
+        },
+        "security" : [ {
+          "basicAuth" : [ ]
+        }, {
+          "bearerAuth" : [ ]
+        }, {
+          "apiToken" : [ ]
+        } ],
+        "tags" : [ "scan-run-controller" ]
+      }
+    },
+    "/api/v1/scan-runs/latest" : {
+      "get" : {
+        "operationId" : "getLatestScanRun",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScanRunView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Invalid request (VALIDATION_FAILED and endpoint-specific codes)"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Not signed in"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Signed in without the needed role"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Unexpected error (INTERNAL_ERROR)"
+          }
+        },
+        "security" : [ {
+          "basicAuth" : [ ]
+        }, {
+          "bearerAuth" : [ ]
+        }, {
+          "apiToken" : [ ]
+        } ],
+        "tags" : [ "scan-run-controller" ]
       }
     },
     "/api/v1/settings" : {

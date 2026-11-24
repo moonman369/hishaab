@@ -1,6 +1,5 @@
 package in.moonman.hishaab.ingest.internal;
 
-import in.moonman.hishaab.ingest.ProcessingRunCompleted;
 import in.moonman.hishaab.ingest.ProcessingService;
 import in.moonman.hishaab.ingest.ReprocessingCompleted;
 import in.moonman.hishaab.ingest.ReprocessingRequested;
@@ -71,7 +70,6 @@ class DefaultProcessingService implements ProcessingService {
         if (total.processed() > 0) {
             log.info("event=processing_run processed={} parsed={} ignored={} failed={} unparsed={} errors={}",
                     total.processed(), total.parsed(), total.ignored(), total.failed(), total.unparsed(), total.errors());
-            events.publishEvent(new ProcessingRunCompleted(total.processed()));
         }
         return total;
     }
@@ -88,7 +86,6 @@ class DefaultProcessingService implements ProcessingService {
             });
             ProcessingResult result = count(List.of(processor.process(rawMessageId)));
             tx.executeWithoutResult(s -> events.publishEvent(new ReprocessingCompleted(rawMessageId, startedAt)));
-            events.publishEvent(new ProcessingRunCompleted(result.processed()));
             return result;
         }).orElseThrow(() -> new IllegalStateException("processing lock not available for reprocess"));
     }
@@ -106,7 +103,6 @@ class DefaultProcessingService implements ProcessingService {
             ProcessingResult result = drainNew(); // review answers replay as their questions are re-raised
             // Field overrides re-apply, then anything not replayed becomes ORPHAN_OVERRIDE (SPEC-034).
             tx.executeWithoutResult(s -> events.publishEvent(new ReprocessingCompleted(null, startedAt)));
-            events.publishEvent(new ProcessingRunCompleted(result.processed()));
             return result;
         }).orElseThrow(() -> new IllegalStateException("processing lock not available for reprocess-all"));
     }

@@ -32,12 +32,15 @@ management:
       show-details: never
 
 hishaab:
-  balance:
-    check-after-processing: true      # R-035-4: balance check after each processing run (until SPEC-036)
   investments:
-    daily-refresh: true      # SPEC-045: materialise instalments + mark missed at 00:05 IST (until SPEC-036's scan)
+    startup-refresh: true    # SPEC-045: refresh instalments at startup (the daily scan does it every day)
   processing:
     auto-trigger: true      # R-015-1: process after each SMS upload and at startup
+  scan:
+    schedule: true          # SPEC-036: run the daily scan at scan.cron + scan.serverDelayMinutes
+    processing-wait: 5m     # how long a scan waits for another processing run (e.g. a rebuild)
+  push:
+    firebase-credentials: ${HISHAAB_FIREBASE_CREDENTIALS:}   # path to the service-account JSON; empty = push off
   auth:                                  # SPEC-050: all from env, never in code (H-8)
     allowed-email: ${HISHAAB_ALLOWED_EMAIL:}
     jwt-key: ${HISHAAB_JWT_KEY:}

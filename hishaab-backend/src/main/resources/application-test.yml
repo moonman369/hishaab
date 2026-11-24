@@ -5,12 +5,13 @@ spring:
       maximum-pool-size: 6     # many cached test contexts share one Postgres container
       minimum-idle: 1
 hishaab:
-  balance:
-    check-after-processing: false
   investments:
-    daily-refresh: false     # tests call InvestmentService.refresh(date) explicitly
+    startup-refresh: false     # tests call InvestmentService.refresh(date) explicitly
   processing:
     auto-trigger: false     # tests drive processing explicitly (ProcessingAutoTriggerIT turns it on)
+  scan:
+    schedule: false
+    processing-wait: 2s
   auth:
     allowed-email: owner@example.test
     jwt-key: test-only-jwt-key-not-a-secret-0123456789

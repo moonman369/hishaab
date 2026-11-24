@@ -30,7 +30,7 @@ public interface SummaryQuery {
     /**
      * @param from     inclusive IST date actually used (the current month when none was given)
      * @param groups   only when {@code groupBy} was given; they always add up to {@code spentPaise} (AC-041-2)
-     * @param lastScanAt null until the daily scan exists (SPEC-036)
+     * @param lastScanAt when the last scan finished (SPEC-036), or null
      */
     record Summary(LocalDate from, LocalDate to, long spentPaise, long receivedPaise, long refundsPaise,
                    long investedPaise, long pendingPaise, long pendingCount, List<Group> groups, Instant lastSyncAt,

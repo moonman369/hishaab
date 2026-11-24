@@ -88,6 +88,13 @@
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!-- SPEC-036: push notifications (approved in SPEC 2.2) -->
+        <dependency>
+            <groupId>com.google.firebase</groupId>
+            <artifactId>firebase-admin</artifactId>
+            <version>9.12.0</version>
+        </dependency>
+
         <!-- SPEC-044: OpenAPI contract (approved in SPEC §2.2) -->
         <dependency>
             <groupId>org.springdoc</groupId>

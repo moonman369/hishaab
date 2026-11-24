@@ -21,7 +21,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,17 +34,17 @@ class InvestmentListeners {
     private final JdbcInvestmentService investments;
     private final ReviewService review;
     private final InstalmentMatching matching;
-    private final boolean dailyRefresh;
+    private final boolean startupRefresh;
 
     InvestmentListeners(JdbcTemplate jdbc, JsonMapper json, JdbcInvestmentService investments, ReviewService review,
                         InstalmentMatching matching,
-                        @Value("${hishaab.investments.daily-refresh:true}") boolean dailyRefresh) {
+                        @Value("${hishaab.investments.startup-refresh:true}") boolean startupRefresh) {
         this.jdbc = jdbc;
         this.matching = matching;
         this.json = json;
         this.investments = investments;
         this.review = review;
-        this.dailyRefresh = dailyRefresh;
+        this.startupRefresh = startupRefresh;
     }
 
     /** R-030-6: an account merge moves investments too (same transaction, before the old account is deleted). */
@@ -138,17 +137,10 @@ class InvestmentListeners {
         return jdbc.update("UPDATE instalment SET " + set + " WHERE investment_id = ? AND due_date = ?", args.toArray());
     }
 
-    /** R-045-3 / R-045-7 until SPEC-036's daily scan takes over. */
-    @Scheduled(cron = "0 5 0 * * *", zone = "Asia/Kolkata")
-    void daily() {
-        if (dailyRefresh) {
-            run("daily");
-        }
-    }
-
+    /** R-045-3 / R-045-7 at startup; the daily scan (SPEC-036) does it every day. */
     @EventListener(ApplicationReadyEvent.class)
     void onStartup() {
-        if (dailyRefresh) {
+        if (startupRefresh) {
             run("startup");
         }
     }

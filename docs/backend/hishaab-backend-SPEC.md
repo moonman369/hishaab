@@ -132,7 +132,7 @@ Cross-module side effects go through **application events** (`@ApplicationModule
 | Config | `@ConfigurationProperties` records under `hishaab.*` |
 | Profiles | `dev` (local, password login allowed), `test`, `prod` |
 | Logging | SLF4J, structured key=value; message bodies only at `DEBUG` and masked |
-| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V19) |
+| Migrations | `V{n}__{snake_case}.sql`, one concern per file. Version numbers written in specs that are not built yet are **placeholders**: the real file takes the next free number when the spec is built (built so far: V1 to V20) |
 
 ### 2.5 Global Definition of Done
 
@@ -165,12 +165,12 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-032 | Special kinds | 031 | DONE |
 | | SPEC-033 | Review queue | 031 | DONE |
 | | SPEC-034 | Overrides & rebuild | 031, 033 | DONE (AC-034-1 proven by SPEC-043's `CategoryRulesIT`) |
-| | SPEC-035 | Balance check | 031, 033 | DONE (scan step + AC-035-7 → 036, ADD_MANUAL → 042) |
-| | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | TODO |
+| | SPEC-035 | Balance check | 031, 033 | DONE (ADD_MANUAL is in no spec yet) |
+| | SPEC-036 | Scheduler, scan runs, report, push | 033, 035 (020 optional; 046 for the investment lines) | DONE (real Firebase push untested; mail step against a fake until 020) |
 | 3b Investments | SPEC-045 | Investments & schedules | 030, 034 | DONE |
-| | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE (report lines → 036) |
+| | SPEC-046 | Instalment matching & lifecycle | 045, 031, 032, 033 | DONE |
 | 4 API & auth | SPEC-040 | Transactions query | 031 | DONE |
-| | SPEC-041 | Summary | 040 | DONE (`lastScanAt` → 036, `sourceMode`/`mail` → 020) |
+| | SPEC-041 | Summary | 040 | DONE (`sourceMode`/`mail` → 020) |
 | | SPEC-042 | Edit, split, merge | 034 | DONE (MANUAL_FIELDS → manual transactions) |
 | | SPEC-043 | Categories & rules CRUD | 031 | DONE (UNKNOWN_CATEGORY questions + resolver → 061) |
 | | SPEC-044 | OpenAPI contract | 040 | DONE (CI `git diff` step → 090) |
@@ -917,7 +917,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
   - Gap dedup key: `BALANCE_GAP:<accountId>:<anchor A>:<anchor B>`, using the stable raw-message ids. The payload adds `fromRawMessageId`/`toRawMessageId`. Each pair is checked starting from the balance the bank printed, so one misread balance gives two gaps, not a cascade.
   - Transactions are ordered by `txn_time`, then by their first message's `received_at`. When a transaction has several evidence messages with balances, the SMS balance wins.
   - Answers: `{action:"ACK"}` for both types; no override is stored, because the items are about accounts, not messages, and rebuilds do not delete them. An acknowledged or dismissed stale item reopens when the account is still stale `staleDays` after the answer. An auto-closed one reopens whenever it is stale again. `ADD_MANUAL` comes with manual transactions (SPEC-042).
-  - Until SPEC-036, the check runs after every processing run, reprocess and rebuild (`ingest.ProcessingRunCompleted`; `hishaab.balance.check-after-processing`, off in tests). A failure is logged and never undoes processing.
+  - The check runs in every scan (SPEC-036); the temporary after-processing trigger is gone.
 
 **Acceptance criteria**
 - AC-035-1 Balances 10,000 → (−450) → 9,550 → no gap.
@@ -926,7 +926,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - AC-035-4 Savings account with transactions but last balance SMS 20 days ago, `staleDays` 14 → one `BALANCE_STALE`; scanning again → still one.
 - AC-035-5 A balance-bearing SMS then arrives → the `BALANCE_STALE` item is `AUTO_CLOSED`, status `OK`.
 - AC-035-6 A credit-card account never gets `BALANCE_GAP` or `BALANCE_STALE`.
-- AC-035-7 *(deferred to SPEC-036 — needs the scan run record)* With email off, every scan records that the balance check ran (scan step result), whatever else failed.
+- AC-035-7 *(proven in SPEC-036's `ScanIT`)* With email off, every scan records that the balance check ran (scan step result), whatever else failed.
 
 **Tasks**
 - [x] Checker + tests (`BalanceGapsTest`, `BalanceCheckIT`)
@@ -939,7 +939,7 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 
 **Depends on:** 033, 035 · SPEC-020 optional (its mail step is skipped when it isn't built or Gmail isn't connected)
 
-**Data** — `V11__scan_run.sql`: `scan_run` (HLD §4.7) + `trigger TEXT` (`CRON|MANUAL|STARTUP`) + `source_mode TEXT` (`SMS_ONLY|SMS_AND_EMAIL`, the mode at the start of the run) + `mail_status TEXT` (null in SMS-only) + `steps JSONB` (result per step).
+**Data** — built as `V20__scan_run.sql`: `scan_run` (HLD §4.7) + `trigger TEXT` (`CRON|MANUAL|STARTUP`) + `source_mode TEXT` (`SMS_ONLY|SMS_AND_EMAIL`, the mode at the start of the run) + `mail_status TEXT` (null in SMS-only) + `steps JSONB` (result per step).
 
 **API**
 - `GET /api/v1/scan-runs/latest`, `GET /api/v1/scan-runs?cursor=`
@@ -953,6 +953,15 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - R-036-5 Push via FCM to every non-revoked device with an `fcm_token`: title "Hishaab daily scan", body e.g. "12 new · ₹3,420 spent · 1 SIP confirmed · 2 need review · SMS only" (add "· 1 SIP missed" when any; the last part is the mode: "SMS only" or "SMS + email", or "email needs reconnect"). No merchant or fund names in the push text.
 - R-036-6 A scan with `errors > 0` or a failed step also sends a push "Scan had problems — open Sync status".
 
+- R-036-7 **As built:**
+  - Own advisory lock `SCAN` (`processPending` takes `PROCESSING` itself). A busy processor is waited for (`hishaab.scan.processing-wait`, 5 min), then the step fails with `PROCESSING_BUSY`.
+  - Steps: `MAIL, PROCESS, INVESTMENTS, BALANCE, REPORT, PUSH`; results `OK, SKIPPED_SMS_ONLY, SKIPPED_NOT_CONFIGURED, WARNING, FAILED`. `WARNING`/`FAILED` or a message in `ERROR` → `PARTIAL`. Only failures and errors send the problem push. Only an exception's type is stored (H-6).
+  - A run covers messages **ingested** since the last finished run (first run: 24 h). Created/merged transactions and confirmed instalments are dated by their messages, so a rebuild does not report them as new. `reviewOpened` uses `created_at`, so questions re-opened by a rebuild do count.
+  - Newly missed = due date + grace + 1 day falls inside the run's days. Instalments turn `MISSED` at the scan (or startup), not at midnight.
+  - Statuses `QUEUED, RUNNING, SUCCESS, PARTIAL, FAILED`; a run that died is marked `FAILED` by the next one. `STARTUP` is allowed but unused; a missed scan is not caught up, the next one covers its window.
+  - `mail.MailScan` is the seam for SPEC-020. `notify.PushService`: Firebase when `HISHAAB_FIREBASE_CREDENTIALS` names a service-account file, else off. An unregistered token is dropped.
+  - 409 `SCAN_RUNNING`, 404 `SCAN_RUN_NOT_FOUND`.
+
 **Acceptance criteria**
 - AC-036-1 Changing `scan.cron` reschedules (verify via scheduler registry in test).
 - AC-036-2 With Gmail connected, a run whose mail fetch fails still processes SMS, runs the balance check and records `status=PARTIAL`.
@@ -963,10 +972,10 @@ CREATE UNIQUE INDEX ux_evidence_record ON transaction_evidence(parsed_record_id)
 - AC-036-5 With one instalment confirmed in the run, one due in 3 days and one newly missed, the report shows confirmed 1, upcoming 1, missed 1 with the right sums.
 
 **Tasks**
-- [ ] Migration
-- [ ] Dynamic scheduler
-- [ ] Scan runner + report
-- [ ] FCM sender (interface + Firebase impl + fake)
+- [x] Migration
+- [x] Dynamic scheduler
+- [x] Scan runner + report
+- [x] FCM sender (interface + Firebase impl + fake)
 
 ---
 
@@ -1071,7 +1080,7 @@ Response:
 - R-041-8 **As built:**
   - Public `query.SummaryQuery.summary(filter, groupBy)` in the `query` module; one repeatable-read snapshot per call.
   - Filters: the SPEC-040 filter object, except `status`, which the definitions fix. With no dates, the current IST month is used; the response echoes `from`/`to`.
-  - Spend is computed from **spend lines**: every confirmed SPEND debit (+amount) and every confirmed REFUND credit linked to one (−amount). A refund line has its own date, account, channel and ref, but the purchase's merchant and category. Filters apply to the lines; `direction`/`kind` filters other than DR/SPEND exclude all spend. `refundsPaise` = Σ refund lines in the period. Groups count purchases only (`count`), but their sums include refunds.
+  - Spend is computed from **spend lines**: every confirmed SPEND debit (+amount) and every confirmed REFUND credit linked to one (−amount). A refund line has its own date, account, channel and ref, but the purchase's merchant and category. Filters apply to the lines; `direction`/`kind` filters other than DR/SPEND exclude all spend. A refund of a **split** purchase counts under the original's merchant and category (which part was refunded is not guessed). `refundsPaise` = Σ refund lines in the period. Groups count purchases only (`count`), but their sums include refunds.
   - `investedPaise` from instalments honours only the dates (by `due_date`) and `accountId` (the investment's account or its bank debit's). Unlinked INVESTMENT transactions honour every filter. Instalments of inactive investments still count.
   - `groupBy`:
     - `category` rolls subcategories up into their top-level category; transactions without a category go to `Uncategorised`.
@@ -1282,7 +1291,7 @@ Settings (SPEC-001 keys): `investments.horizonDays` = `45`.
 - R-045-8 Rebuild (R-034-3) regenerates instalments from investments, then reapplies `INSTALMENT_STATUS` overrides by key. An override whose key no longer exists (schedule changed) → review `ORPHAN_OVERRIDE`.
 - R-045-9 `maturity_date` is informational (shown in the UI); it does not create instalments.
 - R-045-11 **No instalments for the distant past:** each investment has `tracked_from = max(start_date, today − backfill.days)`, set when you add it; instalments are generated from `tracked_from`, not from `start_date`. (An old SIP added today would otherwise be a wall of `MISSED` items.)
-- R-045-12 Until SPEC-036's scan exists, a daily job at 00:05 IST (and one run at startup) does R-045-3/R-045-7 (`hishaab.investments.daily-refresh`, off in tests). An account merge moves investments to the surviving account.
+- R-045-12 The daily scan (SPEC-036) does R-045-3/R-045-7, and one run at startup (`hishaab.investments.startup-refresh`, off in tests). An account merge moves investments to the surviving account.
 - R-045-10 **Your schedule is the source of truth for instalments** (Q-7): instalments are generated from the schedule whether or not any SMS/email ever arrives, and you can mark any instalment `MARKED_PAID` (or any other status) at any time. This is how SIPs whose bank debit has no template yet are recorded; matching (SPEC-046) only adds automatic confirmation on top.
 
 **Acceptance criteria**
@@ -1378,7 +1387,7 @@ Settings (SPEC-001 keys): `investments.windowDaysBefore` = `2`, `investments.win
 - [x] Matcher (pure) + persistence wrapper + listeners
 - [x] Review handlers for `INSTALMENT_AMBIGUOUS` and `SIP_SCHEDULE_SUGGESTION`
 - [x] Summary `investedPaise` (SPEC-041)
-- [ ] Report lines (SPEC-036)
+- [x] Report lines (SPEC-036)
 - [x] Scenario tests
 
 ---
@@ -1740,6 +1749,8 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-22 | 050 | Google settings are env placeholders; web login is switched on only when a web client id is set; tests sign "Google" tokens with a test RSA key | No real client ids yet | Ayan |
 | 2026-11-22 | 050 | Login throttle locks a (user name, address) pair, not a whole address or user | An attacker cannot lock you out from your own address; one address cannot keep guessing | Claude |
 | 2026-11-23 | 044 | API docs are public in dev/test (no login to read them); prod disables `/v3/api-docs` and Swagger UI | A docs page behind a login defeats its purpose; the API surface stays private in prod | Ayan |
+| 2026-11-24 | 041 | A refund linked to a split purchase reduces spend, under the original's merchant and category | It was dropped because the split hides the original; which part was refunded is not guessed (H-9) | Ayan (fix) / Claude (attribution — **Ayan to confirm**) |
+| 2026-11-24 | 036 | Separate SCAN lock; counts by message arrival; temporary 00:05 instalment job and after-processing balance check removed | The scan would block itself on PROCESSING; a rebuild must not look like new spending | Claude |
 | | | | | |
 
 ---

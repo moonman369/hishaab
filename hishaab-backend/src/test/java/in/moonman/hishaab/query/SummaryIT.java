@@ -135,6 +135,25 @@ class SummaryIT extends IntegrationTest {
     }
 
     @Test
+    void aRefundOfASplitPurchaseStillReducesSpend() {
+        UUID food = category("Food " + tag, null);
+        UUID home = category("Home " + tag, null);
+        UUID purchase = txn(100_000, "DR", "SPEND", "HIDDEN", "2026-11-10T06:00:00Z", food, null, null);
+        UUID a = txn(60_000, "DR", "SPEND", "CONFIRMED", "2026-11-10T06:00:00Z", food, null, null);
+        UUID b = txn(40_000, "DR", "SPEND", "CONFIRMED", "2026-11-10T06:00:00Z", home, null, null);
+        jdbc.update("UPDATE transaction SET parent_txn_id = ? WHERE id IN (?, ?)", purchase, a, b);
+        txn(25_000, "CR", "REFUND", "CONFIRMED", "2026-11-12T06:00:00Z", null, null, purchase);
+        UUID hidden = txn(9_000, "DR", "SPEND", "HIDDEN", "2026-11-10T06:00:00Z", food, null, null);
+        txn(9_000, "CR", "REFUND", "CONFIRMED", "2026-11-12T06:00:00Z", null, null, hidden); // not split: never counted
+
+        JsonNode s = summary(NOV + "&accountId=" + account + "&groupBy=category");
+
+        assertThat(s.path("spentPaise").asLong()).isEqualTo(75_000);
+        assertThat(s.path("refundsPaise").asLong()).isEqualTo(25_000);
+        assertThat(groups(s)).containsEntry("Food " + tag, 35_000L).containsEntry("Home " + tag, 40_000L);
+    }
+
+    @Test
     void withoutDatesTheCurrentMonthIsUsed() {
         JsonNode s = summary("accountId=" + account);
 

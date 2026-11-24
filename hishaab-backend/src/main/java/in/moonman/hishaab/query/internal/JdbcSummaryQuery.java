@@ -1,5 +1,6 @@
 package in.moonman.hishaab.query.internal;
 
+import in.moonman.hishaab.mail.MailScan;
 import in.moonman.hishaab.query.SummaryQuery;
 import in.moonman.hishaab.query.TransactionQuery.Filter;
 import in.moonman.hishaab.review.ReviewService;
@@ -25,7 +26,8 @@ class JdbcSummaryQuery implements SummaryQuery {
     /**
      * R-041-1 as decided by Ayan (2026-11-22): spend lines are confirmed SPEND debits (+amount) and the confirmed
      * refunds linked to them (-amount). A refund keeps the purchase's merchant and category (it is linked to the
-     * actual spend) but counts on its own date and account (the month's cash flow).
+     * actual spend) but counts on its own date and account (the month's cash flow). For a split purchase that is
+     * the original's merchant and category: which part was refunded is not guessed (H-9).
      */
     private static final String LINES = """
             lines AS (
@@ -37,16 +39,20 @@ class JdbcSummaryQuery implements SummaryQuery {
                      d.category_source, r.channel, r.kind, r.status, r.note, r.ref_no, -r.amount_paise AS delta
               FROM transaction r JOIN transaction d ON d.id = r.linked_txn_id
               WHERE r.kind = 'REFUND' AND r.direction = 'CR' AND r.status = 'CONFIRMED'
-                AND d.direction = 'DR' AND d.kind = 'SPEND' AND d.status = 'CONFIRMED')""";
+                AND d.direction = 'DR' AND d.kind = 'SPEND'
+                AND (d.status = 'CONFIRMED' OR EXISTS (SELECT 1 FROM transaction part -- a split purchase: its parts count
+                                                       WHERE part.parent_txn_id = d.id AND part.status = 'CONFIRMED')))""";
 
     private final JdbcTemplate jdbc;
     private final ReviewService review;
     private final Clock clock;
+    private final MailScan mail;
 
-    JdbcSummaryQuery(JdbcTemplate jdbc, ReviewService review, Clock clock) {
+    JdbcSummaryQuery(JdbcTemplate jdbc, ReviewService review, Clock clock, MailScan mail) {
         this.jdbc = jdbc;
         this.review = review;
         this.clock = clock;
+        this.mail = mail;
     }
 
     @Override
@@ -90,10 +96,14 @@ class JdbcSummaryQuery implements SummaryQuery {
         List<Group> groups = groupBy == null ? null : groups(base, args, groupBy);
         OffsetDateTime lastSync = jdbc.queryForObject(
                 "SELECT max(last_sync_at) FROM device WHERE revoked_at IS NULL", OffsetDateTime.class);
+        OffsetDateTime lastScan = jdbc.queryForObject(
+                "SELECT max(finished_at) FROM scan_run WHERE status IN ('SUCCESS', 'PARTIAL')", OffsetDateTime.class);
+        MailScan.State state = mail.state(); // R-041-7
         return new Summary(f.from(), f.to(), number(totals.get("spent")), number(totals.get("received")),
                 number(totals.get("refunds")), invested, number(totals.get("pending")),
                 number(totals.get("pending_count")), groups, lastSync == null ? null : lastSync.toInstant(),
-                null, review.openCount(), SourceMode.SMS_ONLY, new Mail("DISCONNECTED", null)); // R-041-7
+                lastScan == null ? null : lastScan.toInstant(), review.openCount(),
+                SourceMode.valueOf(state.mode().name()), new Mail(state.status().name(), state.lastFetchAt()));
     }
 
     /**

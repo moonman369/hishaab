@@ -33,6 +33,15 @@ public interface DeviceService {
      */
     OptionalLong recordSmsSync(UUID deviceId, OptionalLong batchMaxReceivedAtMs);
 
+    /** Non-revoked devices with an FCM token (R-036-5). Never log the tokens (H-6). */
+    List<PushTarget> pushTargets();
+
+    /** Forgets a token the push service reports as gone, unless the device has sent a newer one meanwhile. */
+    void dropFcmToken(UUID deviceId, String staleToken);
+
+    record PushTarget(UUID deviceId, String fcmToken) {
+    }
+
     record CreatedDevice(UUID deviceId, String deviceToken) {
     }
 

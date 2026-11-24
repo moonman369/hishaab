@@ -19,8 +19,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class AdvisoryLocks {
 
-    /** Lock family for message processing, rebuilds and scans (R-015-2, R-034-3, R-036-3). */
+    /** Message processing and rebuilds (R-015-2, R-034-3). */
     public static final long PROCESSING = 0x4849_5348_0001L; // "HISH" + 1
+
+    /** One scan at a time (R-036-3). Separate from {@link #PROCESSING}, which the scan's processing step takes. */
+    public static final long SCAN = 0x4849_5348_0002L;
 
     private final DataSource dataSource;
 

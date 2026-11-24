@@ -102,6 +102,19 @@ class DefaultDeviceService implements DeviceService {
         return value == null ? OptionalLong.empty() : OptionalLong.of(value);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<PushTarget> pushTargets() {
+        return jdbc.query("SELECT id, fcm_token FROM device WHERE revoked_at IS NULL AND fcm_token IS NOT NULL "
+                + "ORDER BY created_at, id", (rs, n) -> new PushTarget(rs.getObject("id", UUID.class), rs.getString("fcm_token")));
+    }
+
+    @Override
+    @Transactional
+    public void dropFcmToken(UUID deviceId, String staleToken) {
+        jdbc.update("UPDATE device SET fcm_token = NULL WHERE id = ? AND fcm_token = ?", deviceId, staleToken);
+    }
+
     private Device find(UUID deviceId) {
         return devices.findById(deviceId).orElseThrow(() ->
                 new ApiException(HttpStatus.NOT_FOUND, "DEVICE_NOT_FOUND", "device " + deviceId + " not found"));
