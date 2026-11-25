@@ -2,15 +2,26 @@
 
 Nothing here contains secrets; they live in `/opt/hishaab/hishaab.env` on the VM (`env.prod.example`).
 
+The API is `https://api.hishaab.moonman.in`, served by the Nginx installed on the VM, which forwards to the backend on
+`127.0.0.1:8081`. The web app will be `https://hishaab.moonman.in` (not built yet).
+
 ## First time on the VM
-1. Docker with Compose v2. Open ports 80 and 443 in the Oracle security list **and** the VM firewall. Nothing else.
-2. `sudo mkdir -p /opt/hishaab/{tls,acme,app}`, owned by the deploy user; fill in `/opt/hishaab/hishaab.env`, `chmod 600`.
-3. Certificate: before first start, `certbot certonly --standalone -d <host>`; copy `fullchain.pem` and `privkey.pem`
-   (with `cp -L`) to `/opt/hishaab/tls`. Renewals: `--webroot -w /opt/hishaab/acme` with a deploy hook that copies the
-   files again and runs `docker compose ... exec nginx nginx -s reload`.
-4. If another Nginx already owns 80/443, set `HISHAAB_HTTP_PORT` / `HISHAAB_HTTPS_PORT` and proxy to 443 by **TLS
-   passthrough**; terminating TLS twice would lose the real client address.
-5. From a clone: `docker compose --env-file /opt/hishaab/hishaab.env -f infra/docker-compose.yml up -d --build --wait`
+1. DNS: an A record for `api.hishaab.moonman.in` pointing at the VM. Docker with Compose v2.
+   Port 8081 stays closed: the backend only listens on 127.0.0.1.
+2. `sudo mkdir -p /opt/hishaab/app`, owned by the deploy user; fill in `/opt/hishaab/hishaab.env`, `chmod 600`.
+   Check that 8081 is free: `ss -ltn | grep 8081`
+3. From a clone: `docker compose --env-file /opt/hishaab/hishaab.env -f infra/docker-compose.yml up -d --build --wait`
+   then `curl -s http://127.0.0.1:8081/actuator/health`
+4. Nginx (your other sites keep working; reload only if the test passes):
+   ```bash
+   sudo cp infra/nginx/api.hishaab.moonman.in.conf /etc/nginx/sites-available/
+   sudo ln -s ../sites-available/api.hishaab.moonman.in.conf /etc/nginx/sites-enabled/
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot --nginx -d api.hishaab.moonman.in --redirect
+   curl -s https://api.hishaab.moonman.in/actuator/health
+   ```
+   Certbot edits the installed copy, so do not copy the file over it again later; edit it in place.
+5. Google (when you set it up): the redirect URI is `https://api.hishaab.moonman.in/login/oauth2/code/google`.
 6. Set up backups and do the test restore: `backup/RESTORE.md`.
 
 ## Automatic deploys (off by default)

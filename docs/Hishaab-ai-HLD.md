@@ -6,7 +6,7 @@
 | **Owner** | Ayan (moonman) |
 | **Status** | Draft v1.1 — single source of truth for the design |
 | **Last updated** | 17 Nov 2026 |
-| **Host** | `<TBD>.moonman.in` on Oracle VM |
+| **Host** | Web `hishaab.moonman.in`, API `api.hishaab.moonman.in`, on Oracle VM |
 
 > **How to read this doc.** Sections 1–3 explain *what* we are building and *why* each big decision was made. Sections 4–6 go deep into the three parts: **Backend**, **Worker**, **UI**. Sections 7–10 cover security, hosting, build order, risks and open items.
 >
@@ -126,7 +126,7 @@ flowchart LR
         FCM["Firebase Cloud<br/>Messaging"]
     end
 
-    subgraph VM["Oracle VM — &lt;TBD&gt;.moonman.in"]
+    subgraph VM["Oracle VM — hishaab.moonman.in"]
         Nginx["Nginx<br/>(TLS, routing)"]
         API["Hishaab Backend<br/>(Spring Boot)"]
         DB[("Postgres")]
@@ -1148,7 +1148,7 @@ flowchart TB
     Internet((Internet)) --> NX
 
     subgraph VM["Oracle VM (Docker Compose)"]
-        NX["nginx<br/>TLS (Let's Encrypt)<br/>&lt;TBD&gt;.moonman.in"]
+        NX["nginx<br/>TLS (Let's Encrypt)<br/>hishaab.moonman.in"]
         BE["backend<br/>Spring Boot container"]
         PG[("postgres<br/>private network only")]
         WEB["web static files"]
@@ -1219,7 +1219,7 @@ Chat comes last because it is only as good as the data under it.
 
 | ID | Item | Notes |
 |---|---|---|
-| O-01 | Subdomain | `<TBD>.moonman.in` |
+| O-01 | Subdomain | `hishaab.moonman.in` |
 | O-02 | **Gmail access method** (only matters once you want email; blocks nothing else) | Gmail API needs an OAuth app. If that app stays in Google's "Testing" mode, refresh tokens may expire after about a week, breaking daily email fetch. Options: move the OAuth app to production status, or use IMAP with an app password. Verify before building `mail`. |
 | O-03 | Exact sender IDs for Axis, SBI and your fund houses | Allowlist open (`"*"`) for now (D-26); pin IDs later from your phone |
 | O-04 | Do you hold a super.money credit card? | If yes, add it as an account/source |

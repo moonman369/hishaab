@@ -39,6 +39,9 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.util.StringUtils;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -62,10 +65,13 @@ class SecurityConfig {
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, BasicAuthProperties basic, AuthProperties props,
                                     DeviceService devices, JdbcAuthStore store, AccessTokens access,
-                                    LoginThrottle throttle) throws Exception {
+                                    LoginThrottle throttle, WebProperties web) throws Exception {
+        if (web.separate()) {
+            http.cors(c -> c.configurationSource(cors(web)));
+        }
         http
                 .csrf(csrf -> csrf
-                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRepository(csrfCookies(web))
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                         // R-050-6: only browser sessions need it; token and password requests carry Authorization.
                         .requireCsrfProtectionMatcher(req -> !SAFE_METHODS.contains(req.getMethod())
@@ -135,13 +141,39 @@ class SecurityConfig {
             http.oauth2Login(o -> o
                     .clientRegistrationRepository(new InMemoryClientRegistrationRepository(registration))
                     .userInfoEndpoint(u -> u.oidcUserService(new AllowedOidcUserService(store)))
-                    .successHandler((req, res, a) -> res.sendRedirect(props.webSuccessUrl()))
+                    .successHandler((req, res, a) -> res.sendRedirect(web.separate() ? web.origin() : props.webSuccessUrl()))
                     .failureHandler((req, res, ex) -> writeProblem(res, 403, "ACCOUNT_NOT_ALLOWED", "Forbidden",
                             "This Google account may not sign in")));
         } else {
             log.info("event=google_web_login_off reason=HISHAAB_GOOGLE_WEB_CLIENT_ID_not_set");
         }
         return http.build();
+    }
+
+    /** Exactly one web origin, with its session cookie. Phones and scripts send no Origin and are not affected. */
+    static CorsConfigurationSource cors(WebProperties web) {
+        CorsConfiguration c = new CorsConfiguration();
+        c.setAllowedOrigins(List.of(web.origin()));
+        c.setAllowCredentials(true);
+        c.setAllowedMethods(List.of("GET", "HEAD", "POST", "PATCH", "DELETE"));
+        c.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
+        c.setExposedHeaders(List.of("Retry-After"));
+        c.setMaxAge(3600L);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", c);
+        return source;
+    }
+
+    /** The web app must be able to read XSRF-TOKEN, so the cookie is set on its (parent) domain. */
+    static CookieCsrfTokenRepository csrfCookies(WebProperties web) {
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookieCustomizer(c -> {
+            c.sameSite("Lax");
+            if (web.separate() && !"localhost".equals(web.host())) {
+                c.domain(web.host());
+            }
+        });
+        return repository;
     }
 
     private static AuthorizationManager<RequestAuthorizationContext> you(String scope) {

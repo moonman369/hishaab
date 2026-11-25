@@ -38,7 +38,7 @@ The counts match, apart from messages that arrived after the backup.
    `$DC exec postgres createdb -U hishaab hishaab`
 3. Copy the key as above, then: `$DC run --rm -v /tmp/hb.key:/run/key:ro backup restore.sh latest /run/key`
    (or a file name instead of `latest`; list them with `$DC run --rm backup sh -c 'rclone lsf "$BACKUP_DEST"'`)
-4. `$DC up -d --wait`, check `https://<host>/actuator/health`, sign in, compare the latest transactions.
+4. `$DC up -d --wait`, check `https://api.hishaab.moonman.in/actuator/health`, sign in, compare the latest transactions.
 5. `sudo shred -u /tmp/hb.key`. The phone re-uploads newer SMS by itself; re-sending is harmless.
 
 `restore.sh` refuses to write into a database that already has tables.

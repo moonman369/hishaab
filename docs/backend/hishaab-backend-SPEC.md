@@ -1610,7 +1610,7 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 - R-090-4 Restore procedure documented in `infra/backup/RESTORE.md` and tested once before go-live.
 
 - R-090-5 **As built:**
-  - `hishaab-backend/Dockerfile` (not `backend/`), `infra/docker-compose.yml`, `infra/nginx/hishaab.conf.template`, `infra/backup/*`, `infra/deploy.sh`, `.github/workflows/ci.yml`, `infra/README.md`, `infra/env.prod.example`.
+  - `hishaab-backend/Dockerfile` (not `backend/`), `infra/docker-compose.yml`, `infra/nginx/api.hishaab.moonman.in.conf` (for the VM's Nginx; there is no Nginx container), `infra/backup/*`, `infra/deploy.sh`, `.github/workflows/ci.yml`, `infra/README.md`, `infra/env.prod.example`.
   - Each container receives only its own secrets. The backend is non-root, read-only, with no capabilities. Nginx overwrites the client's `X-Forwarded-*` headers.
   - Backups are encrypted to an age **public** key (the VM cannot read them) and uploaded through the S3 API. Old files are deleted only after the new one is verified. `restore.sh` refuses a database that has tables.
   - Deploy runs only when the repository variable `DEPLOY_ENABLED` is `true`; it backs up first and goes back to the previous image when the new one is not healthy (migrations are not undone).
@@ -1756,9 +1756,11 @@ record LlmResult<T>(T value, double confidence, String model, long latencyMs, lo
 | 2026-11-22 | 050 | Google settings are env placeholders; web login is switched on only when a web client id is set; tests sign "Google" tokens with a test RSA key | No real client ids yet | Ayan |
 | 2026-11-22 | 050 | Login throttle locks a (user name, address) pair, not a whole address or user | An attacker cannot lock you out from your own address; one address cannot keep guessing | Claude |
 | 2026-11-23 | 044 | API docs are public in dev/test (no login to read them); prod disables `/v3/api-docs` and Swagger UI | A docs page behind a login defeats its purpose; the API surface stays private in prod | Ayan |
-| 2026-11-24 | 041 | A refund linked to a split purchase reduces spend, under the original's merchant and category | It was dropped because the split hides the original; which part was refunded is not guessed (H-9) | Ayan (fix) / Claude (attribution — **Ayan to confirm**) |
+| 2026-11-24 | 041 | A refund linked to a split purchase reduces spend, under the original's merchant and category | It was dropped because the split hides the original; which part was refunded is not guessed (H-9) | Ayan (fix) / Claude (attribution — Ayan confirmed 2026-11-25) |
 | 2026-11-24 | 036 | Separate SCAN lock; counts by message arrival; temporary 00:05 instalment job and after-processing balance check removed | The scan would block itself on PROCESSING; a rebuild must not look like new spending | Claude |
 | 2026-11-24 | 090 | Backups use age public-key encryption + rclone (S3 API); deploy is off until `DEPLOY_ENABLED=true`; images for amd64 and arm64 | A stolen VM cannot read backups; pushing must not touch the VM by surprise; Oracle VMs are often ARM | Claude — **Ayan to confirm** |
+| 2026-11-25 | 090 | Host name `hishaab.moonman.in`. The VM already runs an Nginx on 80/443, so the stack must sit behind it (setup to follow) | Ayan's answers | Ayan |
+| 2026-11-25 | 050, 090 | API on `api.hishaab.moonman.in`, web app on `hishaab.moonman.in`. The VM's own Nginx (installed directly, Certbot) forwards to the backend on `127.0.0.1:8081`; no Nginx container. Browser access only for `HISHAAB_WEB_ORIGIN` (CORS with credentials); `XSRF-TOKEN` is set on the web app's domain; Google login returns to the web app | Ayan's hosting decision; two hosts are two origins | Ayan / Claude |
 | | | | | |
 
 ---

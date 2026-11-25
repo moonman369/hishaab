@@ -14,7 +14,6 @@ fi
 if HISHAAB_IMAGE="$image" dc up -d --no-build --wait --wait-timeout 240; then
   sed -i '/^HISHAAB_IMAGE=/d' /opt/hishaab/hishaab.env
   echo "HISHAAB_IMAGE=$image" >> /opt/hishaab/hishaab.env
-  dc exec -T nginx nginx -s reload         # picks up config changes
   echo "event=deployed image=$image"
 else
   echo "event=deploy_failed image=$image" >&2

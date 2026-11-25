@@ -36,6 +36,8 @@ hishaab:
     startup-refresh: true    # SPEC-045: refresh instalments at startup (the daily scan does it every day)
   processing:
     auto-trigger: true      # R-015-1: process after each SMS upload and at startup
+  web:
+    origin: ${HISHAAB_WEB_ORIGIN:}     # web app on another host than the API, e.g. https://hishaab.moonman.in
   scan:
     schedule: true          # SPEC-036: run the daily scan at scan.cron + scan.serverDelayMinutes
     processing-wait: 5m     # how long a scan waits for another processing run (e.g. a rebuild)

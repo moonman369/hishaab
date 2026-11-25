@@ -2,7 +2,7 @@ flowchart TB
     Internet((Internet)) --> NX
 
     subgraph VM["Oracle VM (Docker Compose)"]
-        NX["nginx<br/>TLS (Let's Encrypt)<br/>&lt;TBD&gt;.moonman.in"]
+        NX["nginx<br/>TLS (Let's Encrypt)<br/>hishaab.moonman.in"]
         BE["backend<br/>Spring Boot container"]
         PG[("postgres<br/>private network only")]
         WEB["web static files"]

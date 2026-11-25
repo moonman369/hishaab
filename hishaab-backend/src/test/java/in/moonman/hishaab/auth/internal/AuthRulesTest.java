@@ -11,6 +11,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /** SPEC-050 rules without the web stack: prod password-login guard, login throttle, JWT key rules. */
 class AuthRulesTest {
@@ -86,6 +88,24 @@ class AuthRulesTest {
         assertThatThrownBy(() -> AccessTokens.keyBytes("too-short", false)).hasMessageContaining("32 bytes");
         assertThat(AccessTokens.keyBytes(null, false)).hasSize(32); // dev: random per start
         assertThat(AccessTokens.keyBytes("x".repeat(40), true)).hasSize(40);
+    }
+
+    @Test
+    void theCsrfCookieIsReadableByTheWebAppAndTheOriginIsExact() {
+        var repository = SecurityConfig.csrfCookies(new WebProperties("https://hishaab.example"));
+        var request = new MockHttpServletRequest();
+        request.setSecure(true);
+        var response = new MockHttpServletResponse();
+
+        repository.saveToken(repository.generateToken(request), request, response);
+
+        assertThat(response.getHeader("Set-Cookie")).startsWith("XSRF-TOKEN=")
+                .contains("Domain=hishaab.example", "Secure").doesNotContain("HttpOnly");
+        assertThat(response.getCookie("XSRF-TOKEN").getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(new WebProperties(" ").separate()).isFalse();
+        for (String bad : List.of("*", "https://*.example", "https://hishaab.example/", "hishaab.example")) {
+            assertThatThrownBy(() -> new WebProperties(bad)).hasMessageContaining("HISHAAB_WEB_ORIGIN");
+        }
     }
 
     @Test

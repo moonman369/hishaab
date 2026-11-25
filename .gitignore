@@ -7,3 +7,4 @@ txn_*/
 
 # infra/test/e2e.sh scratch files (test certificates and keys)
 infra/test/.work/
+build/

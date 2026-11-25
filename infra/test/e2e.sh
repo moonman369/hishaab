@@ -5,7 +5,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/../.."
 W=infra/test/.work
-H=hishaab.test
+H=api.hishaab.moonman.in   # resolved to 127.0.0.1 below; the real host is never contacted
 PORT=18443
 rm -rf "$W" && mkdir -p "$W/tls"
 MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$H" -addext "subjectAltName=DNS:$H" \
@@ -14,10 +14,9 @@ docker build -q -t hishaab-backup:e2e infra/backup >/dev/null
 docker run --rm hishaab-backup:e2e age-keygen 2>/dev/null > "$W/key.txt"
 PW=e2e-password-0123456789
 cat > "$W/env" <<EOF
-HISHAAB_HOST=$H
-HISHAAB_TLS_DIR=./test/.work/tls
-HISHAAB_HTTP_PORT=18080
-HISHAAB_HTTPS_PORT=$PORT
+E2E_NGINX=${E2E_NGINX:-nginx:1.18-alpine}
+HISHAAB_BACKEND_PORT=18081
+HISHAAB_WEB_ORIGIN=https://hishaab.moonman.in
 HISHAAB_IMAGE=hishaab-backend:e2e
 HISHAAB_BACKUP_IMAGE=hishaab-backup:e2e
 HISHAAB_DB_PASSWORD=e2e-db-password
@@ -31,6 +30,10 @@ BACKUP_S3_ENDPOINT=http://s3:9000
 BACKUP_S3_ACCESS_KEY=testkey
 BACKUP_S3_SECRET_KEY=testsecret
 EOF
+# What certbot --nginx --redirect does to the site file: TLS on 443, redirect on 80. 8081 -> the container's 8080.
+{ sed -e 's/listen 80;/listen 443 ssl; ssl_certificate \/etc\/nginx\/tls\/fullchain.pem; ssl_certificate_key \/etc\/nginx\/tls\/privkey.pem;/' \
+      -e '/listen \[::\]:80;/d' -e 's/127.0.0.1:8081/127.0.0.1:8080/' infra/nginx/$H.conf
+  echo "server { listen 80; server_name $H; return 301 https://\$host\$request_uri; }"; } > "$W/site.conf"
 dc() { docker compose -p hishaab-e2e --env-file "$W/env" -f infra/docker-compose.yml -f infra/test/docker-compose.e2e.yml "$@"; }
 cleanup() { r=$?; set +e; [ $r = 0 ] || dc logs --tail 40 backend nginx backup 2>&1 | tail -80; dc down -v --remove-orphans >/dev/null 2>&1; rm -rf "$W"; exit $r; }
 trap cleanup EXIT
@@ -44,10 +47,14 @@ dc up -d --build --wait --wait-timeout 300
 "${C[@]}" "$U/actuator/health" | grep -q '"UP"' && ok "AC-090-1 health is UP through Nginx over HTTPS" || fail health
 [ "$(code "$U/api/v1/auth/me")" = 401 ] && ok "API needs a login" || fail "API open"
 [ "$(code -u "owner@example.test:$PW" "$U/api/v1/auth/me")" = 200 ] && ok "password login works over HTTPS" || fail login
-[ "$(code "$U/v3/api-docs")" = 200 ] && "${C[@]}" "$U/v3/api-docs" | grep -q '"openapi"' && fail "API docs public in prod" || ok "API docs are off in prod"
-"${C[@]}" "$U/actuator/env" | grep -q activeProfiles && fail "actuator exposed" || ok "only health is exposed"
+[ "$(code "$U/v3/api-docs")" = 404 ] && [ "$(dc exec -T backend bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /v3/api-docs HTTP/1.0\r\n\r\n" >&3; head -1 <&3' | grep -c ' 404')" = 1 ] && ok "API docs are off in prod (in the backend too)" || fail "API docs reachable"
+[ "$(code "$U/actuator/env")" = 404 ] && ok "only health is exposed" || fail "actuator exposed"
 curl -sI --max-time 10 -H "Host: $H" http://127.0.0.1:18080/x | grep -qi "^location: https://$H/x" && ok "HTTP redirects to HTTPS" || fail redirect
-[ "$(curl -sk --max-time 10 -o /dev/null -w '%{http_code}' "https://127.0.0.1:$PORT/" || true)" = 000 ] && ok "other host names get no answer" || fail "default host answers"
+docker inspect -f '{{json .NetworkSettings.Ports}}' "$(dc ps -q backend)" | grep -q '0\.0\.0\.0\|"::"' && fail "backend reachable from outside" || ok "the backend port is only on 127.0.0.1"
+curl -s --max-time 10 http://127.0.0.1:18081/actuator/health | grep -q '"UP"' && ok "Nginx's port answers on the host" || fail "port"
+[ "$(code -X OPTIONS -H 'Origin: https://hishaab.moonman.in' -H 'Access-Control-Request-Method: PATCH' "$U/api/v1/settings")" = 200 ] && ok "the web app's origin may call the API" || fail cors
+[ "$(code -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: PATCH' "$U/api/v1/settings")" = 403 ] && ok "other origins may not" || fail "cors open"
+curl -s --max-time 10 -H 'X-Forwarded-Proto: https' -u "owner@example.test:$PW" -H "Host: $H" http://127.0.0.1:18080/api/v1/auth/me | grep -q PASSWORD && fail "spoofed https accepted" || ok "a spoofed X-Forwarded-Proto does not help"
 [ -z "$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostPort}}{{end}}{{end}}' "$(dc ps -q postgres)")" ] && ok "R-090-2 Postgres has no host port" || fail "Postgres published"
 [ "$(dc exec -T backend id -u)" = 10001 ] && ok "backend is not root" || fail root
 dc logs backend | grep -q 'The following 1 profile is active: "prod"' && ok "R-090-3 prod profile" || fail profile
