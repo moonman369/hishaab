@@ -8,3 +8,8 @@ txn_*/
 # infra/test/e2e.sh scratch files (test certificates and keys)
 infra/test/.work/
 build/
+
+# Android signing keys and Google credentials: never in the repo
+*.jks
+*.keystore
+client_secret*.json

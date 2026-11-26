@@ -114,6 +114,17 @@ class TransactionEditIT extends IntegrationTest {
         assertThat(parts(txnId(raw))).extracting(p -> p.get("amount_paise")).containsExactlyInAnyOrder(60_000L, 40_000L);
         assertThat(spent()).isEqualTo(before);
 
+        JsonNode detail = json(getAuthenticated("/api/v1/transactions/" + txnId(raw)));
+        assertThat(detail.path("parts").values()).extracting(p -> p.path("amountPaise").asLong())
+                .containsExactly(60_000L, 40_000L);
+        assertThat(detail.path("parts").get(0).path("category").path("id").asString()).isEqualTo(food.toString());
+        assertThat(detail.path("parts").get(0).path("note").asString()).isEqualTo("veg");
+        String partId = detail.path("parts").get(1).path("id").asString();
+        JsonNode partDetail = json(getAuthenticated("/api/v1/transactions/" + partId));
+        assertThat(partDetail.path("transaction").path("parentId").asString()).isEqualTo(txnId(raw).toString());
+        assertThat(partDetail.path("evidence").values()).isEmpty();
+        assertThat(detail.path("transaction").path("parentId").isNull()).isTrue();
+
         UUID part = (UUID) parts(txnId(raw)).getFirst().get("id");
         assertThat(code(patch(part, "{\"note\":\"x\"}"), 409)).isEqualTo("SPLIT_PART");
         assertThat(code(patch(txnId(raw), "{\"hidden\":false}"), 409)).isEqualTo("SPLIT_PARENT");

@@ -781,6 +781,38 @@
         "required" : [ "code", "status", "title" ],
         "type" : "object"
       },
+      "RawMessagesRawView" : {
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "ignoreReason" : {
+            "type" : "string"
+          },
+          "ingestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "receivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sender" : {
+            "type" : "string"
+          },
+          "source" : {
+            "enum" : [ "SMS", "EMAIL" ],
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "RebuildSummary" : {
         "properties" : {
           "errors" : {
@@ -1279,6 +1311,12 @@
           "note" : {
             "type" : "string"
           },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransactionPart"
+            },
+            "type" : "array"
+          },
           "transaction" : {
             "$ref" : "#/components/schemas/TransactionItem"
           }
@@ -1377,6 +1415,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "parentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "refNo" : {
             "type" : "string"
           },
@@ -1445,6 +1487,25 @@
             "type" : "array"
           },
           "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TransactionPart" : {
+        "properties" : {
+          "amountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "category" : {
+            "$ref" : "#/components/schemas/TransactionCategoryRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
             "type" : "string"
           }
         },
@@ -4505,6 +4566,89 @@
           "apiToken" : [ ]
         } ],
         "tags" : [ "merchant-controller" ]
+      }
+    },
+    "/api/v1/raw-messages/{id}" : {
+      "get" : {
+        "operationId" : "getRawMessage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RawMessagesRawView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Invalid request (VALIDATION_FAILED and endpoint-specific codes)"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Not signed in"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Signed in without the needed role"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Not found (e.g. TRANSACTION_NOT_FOUND)"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Unexpected error (INTERNAL_ERROR)"
+          }
+        },
+        "security" : [ {
+          "basicAuth" : [ ]
+        }, {
+          "bearerAuth" : [ ]
+        }, {
+          "apiToken" : [ ]
+        } ],
+        "tags" : [ "raw-message-controller" ]
       }
     },
     "/api/v1/review" : {

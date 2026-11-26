@@ -31,7 +31,7 @@ final class TransactionSql {
 
     static final String SELECT = """
             SELECT t.id, t.amount_paise, t.direction, t.kind, t.status, t.txn_time, t.channel, t.ref_no,
-                   t.category_id, c.name AS category_name, t.category_source, t.note, t.linked_txn_id,
+                   t.category_id, c.name AS category_name, t.category_source, t.note, t.linked_txn_id, t.parent_txn_id,
                    a.id AS account_id, a.nickname AS account_nickname,
                    m.id AS merchant_id, m.name AS merchant_name, m.type AS merchant_type,
                    lower(coalesce(m.name, '')) AS merchant_key,

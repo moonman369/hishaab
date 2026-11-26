@@ -58,7 +58,7 @@ public interface TransactionQuery {
     record Item(UUID id, long amountPaise, Direction direction, String kind, String status,
                 @JsonSerialize(using = IstDateTimeSerializer.class) OffsetDateTime txnTime,
                 AccountRef account, MerchantRef merchant, CategoryRef category, String categorySource,
-                Channel channel, String refNo, List<Source> sources, long openReviewCount) {
+                Channel channel, String refNo, List<Source> sources, long openReviewCount, UUID parentId) {
     }
 
     record Page(List<Item> items, String nextCursor) {
@@ -77,8 +77,16 @@ public interface TransactionQuery {
                      @JsonSerialize(using = IstDateTimeSerializer.class) OffsetDateTime txnTime) {
     }
 
+    /** One part of a split, as shown on its parent. */
+    record Part(UUID id, long amountPaise, CategoryRef category, String note) {
+    }
+
+    /**
+     * @param parts the parts when this transaction was split (it is then HIDDEN; its parts count instead); empty
+     *              otherwise. A part has {@code transaction.parentId} set and no evidence of its own.
+     */
     record Detail(Item transaction, String note, LinkedTxn linkedTxn, List<Evidence> evidence,
-                  List<HistoryEntry> history) {
+                  List<HistoryEntry> history, List<Part> parts) {
     }
 
     /**

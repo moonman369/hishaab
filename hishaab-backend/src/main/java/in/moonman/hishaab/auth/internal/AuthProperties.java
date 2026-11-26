@@ -19,13 +19,29 @@ record AuthProperties(String allowedEmail, String jwtKey, Google google,
     /**
      * @param webClientId     OAuth client for the web login ({@code HISHAAB_GOOGLE_WEB_CLIENT_ID}); empty = web login off
      * @param webClientSecret its secret ({@code HISHAAB_GOOGLE_WEB_CLIENT_SECRET})
-     * @param clientIds       every client id whose ID tokens we accept (web + Android, {@code HISHAAB_GOOGLE_CLIENT_IDS})
+     * @param clientIds       more client ids whose ID tokens we accept ({@code HISHAAB_GOOGLE_CLIENT_IDS}); the web one always is
+     * @param providerUrl     tests only: a stand-in for Google's login server; empty = Google
      */
-    record Google(String webClientId, String webClientSecret, List<String> clientIds) {
+    record Google(String webClientId, String webClientSecret, List<String> clientIds, String providerUrl) {
+
+        /**
+         * Audiences accepted on ID tokens: the listed ids plus the web client's own. The phone asks for tokens made
+         * out to the web client, so leaving it out of the list must not break phone sign-in.
+         */
+        List<String> audiences() {
+            java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+            if (clientIds != null) {
+                clientIds.stream().filter(x -> x != null && !x.isBlank()).map(String::strip).forEach(ids::add);
+            }
+            if (webClientId != null && !webClientId.isBlank()) {
+                ids.add(webClientId.strip());
+            }
+            return List.copyOf(ids);
+        }
     }
 
     Google googleOrEmpty() {
-        return google == null ? new Google(null, null, List.of()) : google;
+        return google == null ? new Google(null, null, List.of(), null) : google;
     }
 
     boolean isAllowed(String email) {

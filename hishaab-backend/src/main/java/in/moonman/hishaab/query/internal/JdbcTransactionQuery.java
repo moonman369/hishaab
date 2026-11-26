@@ -86,7 +86,17 @@ class JdbcTransactionQuery implements TransactionQuery {
                         rs.getString("actor"), rs.getString("action"), map(rs.getString("before")),
                         map(rs.getString("after"))),
                 id.toString(), id);
-        return new Detail(r.item(), r.note(), linked, evidence, history);
+        List<Part> parts = jdbc.query("""
+                        SELECT t.id, t.amount_paise, t.note, c.id AS category_id, c.name AS category_name
+                        FROM transaction t LEFT JOIN category c ON c.id = t.category_id
+                        WHERE t.parent_txn_id = ? ORDER BY t.amount_paise DESC, t.id""",
+                (rs, n) -> {
+                    UUID category = rs.getObject("category_id", UUID.class);
+                    return new Part(rs.getObject("id", UUID.class), rs.getLong("amount_paise"),
+                            category == null ? null : new CategoryRef(category, rs.getString("category_name")),
+                            rs.getString("note"));
+                }, id);
+        return new Detail(r.item(), r.note(), linked, evidence, history, parts);
     }
 
     @SuppressWarnings("unchecked")
@@ -113,7 +123,7 @@ class JdbcTransactionQuery implements TransactionQuery {
                         rs.getString("merchant_type")),
                 categoryId == null ? null : new CategoryRef(categoryId, rs.getString("category_name")),
                 rs.getString("category_source"), Channel.valueOf(rs.getString("channel")), rs.getString("ref_no"),
-                sources, rs.getLong("open_review_count"));
+                sources, rs.getLong("open_review_count"), rs.getObject("parent_txn_id", UUID.class));
         return new Row(item, rs.getString("merchant_key"), rs.getString("note"),
                 rs.getObject("linked_txn_id", UUID.class));
     }

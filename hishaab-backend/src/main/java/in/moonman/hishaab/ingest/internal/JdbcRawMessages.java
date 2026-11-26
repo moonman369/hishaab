@@ -18,9 +18,11 @@ class JdbcRawMessages implements RawMessages {
 
     @Override
     public Optional<RawView> find(String rawMessageId) {
-        return jdbc.query("SELECT id, source, sender, body, received_at FROM raw_message WHERE id = ?",
+        return jdbc.query("SELECT id, source, sender, body, received_at, ingested_at, status, ignore_reason FROM raw_message WHERE id = ?",
                 (rs, n) -> new RawView(rs.getString("id"), Source.valueOf(rs.getString("source")), rs.getString("sender"),
-                        rs.getString("body"), rs.getObject("received_at", OffsetDateTime.class).toInstant()),
+                        rs.getString("body"), rs.getObject("received_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("ingested_at", OffsetDateTime.class).toInstant(), rs.getString("status"),
+                        rs.getString("ignore_reason")),
                 rawMessageId).stream().findFirst();
     }
 }

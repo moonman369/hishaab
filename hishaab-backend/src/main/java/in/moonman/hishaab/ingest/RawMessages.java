@@ -9,6 +9,8 @@ public interface RawMessages {
 
     Optional<RawView> find(String rawMessageId);
 
-    record RawView(String id, Source source, String sender, String body, Instant receivedAt) {
+    /** {@code status}: NEW CLASSIFIED PARSED IGNORED FAILED ERROR; {@code ignoreReason}: why, for IGNORED / FAILED. */
+    record RawView(String id, Source source, String sender, String body, Instant receivedAt, Instant ingestedAt,
+                   String status, String ignoreReason) {
     }
 }

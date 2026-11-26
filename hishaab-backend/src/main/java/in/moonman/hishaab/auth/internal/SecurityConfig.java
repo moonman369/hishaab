@@ -134,10 +134,15 @@ class SecurityConfig {
         }
         AuthProperties.Google google = props.googleOrEmpty();
         if (StringUtils.hasText(google.webClientId())) {
-            var registration = CommonOAuth2Provider.GOOGLE.getBuilder("google")
+            var builder = CommonOAuth2Provider.GOOGLE.getBuilder("google")
                     .clientId(google.webClientId()).clientSecret(google.webClientSecret())
-                    .scope("openid", "email", "profile") // R-050-2a: identity only, never Gmail
-                    .build();
+                    .scope("openid", "email", "profile"); // R-050-2a: identity only, never Gmail
+            if (StringUtils.hasText(google.providerUrl())) { // tests: a stand-in server with Google's endpoints
+                String base = google.providerUrl().strip();
+                builder.authorizationUri(base + "/auth").tokenUri(base + "/token").jwkSetUri(base + "/jwks")
+                        .userInfoUri(base + "/userinfo").issuerUri(base);
+            }
+            var registration = builder.build();
             http.oauth2Login(o -> o
                     .clientRegistrationRepository(new InMemoryClientRegistrationRepository(registration))
                     .userInfoEndpoint(u -> u.oidcUserService(new AllowedOidcUserService(store)))

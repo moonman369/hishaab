@@ -38,7 +38,7 @@ class GoogleIdTokens {
 
     /** For tests: the same checks against another key set. */
     GoogleIdTokens(JwtDecoder signatureDecoder, AuthProperties props) {
-        this.clientIds = props.googleOrEmpty().clientIds() == null ? List.of() : props.googleOrEmpty().clientIds();
+        this.clientIds = props.googleOrEmpty().audiences();
         OAuth2TokenValidator<Jwt> rules = new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(),
                 jwt -> GOOGLE_ISSUERS.contains(String.valueOf(jwt.getClaims().get("iss")))
                         ? OAuth2TokenValidatorResult.success() : failure("not issued by Google"),
