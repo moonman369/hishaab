@@ -1,0 +1,7 @@
+{
+  "name": "hishaab-sync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hishaab SMS sync: Expo module (Kotlin) + bridge types. Local module, autolinked from apps/mobile/modules.",
+  "main": "index.ts"
+}

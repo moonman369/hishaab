@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+# hishaab-backend/ is a Maven project, not a pnpm package.
+
+# pnpm 11 reads its settings here, not from .npmrc.
+# React Native autolinking and Metro work best with a flat node_modules.
+nodeLinker: hoisted
+engineStrict: true
+allowBuilds:
+  esbuild: false

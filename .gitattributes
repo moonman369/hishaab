@@ -4,3 +4,5 @@ mvnw                                  text eol=lf
 Dockerfile                            text eol=lf
 infra/nginx/*.conf                    text eol=lf
 hishaab-backend/openapi/openapi.json  text eol=lf
+gradlew                               text eol=lf
+packages/api/src/generated/**         text eol=lf

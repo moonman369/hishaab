@@ -13,3 +13,19 @@ build/
 *.jks
 *.keystore
 client_secret*.json
+
+# JS workspace
+node_modules/
+.expo/
+dist/
+coverage/
+*.tsbuildinfo
+apps/mobile/android/
+apps/mobile/ios/
+
+# Gradle (sync-core)
+.gradle/
+apps/mobile/sync-core/build/
+
+# packages/api test scratch
+.test-work-*/

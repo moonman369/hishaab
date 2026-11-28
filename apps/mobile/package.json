@@ -1,0 +1,30 @@
+{
+  "name": "mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start --dev-client --localhost",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "doctor": "expo-doctor"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "^58.0.17",
+    "@hishaab/api": "workspace:*",
+    "@hishaab/core": "workspace:*",
+    "expo": "~58.0.26",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.21",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.0.32",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.30.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

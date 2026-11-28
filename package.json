@@ -1,0 +1,14 @@
+{
+  "name": "hishaab",
+  "private": true,
+  "packageManager": "pnpm@11.17.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "api:generate": "pnpm --filter @hishaab/api generate",
+    "api:check": "pnpm --filter @hishaab/api check",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck"
+  }
+}

@@ -1,0 +1,33 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'in.moonman.hishaab'
+version = '0.1.0'
+
+// The pure sync logic lives in apps/mobile/sync-core (plain Kotlin/JVM, laptop-tested). It is compiled
+// into this module as an extra source set so the app and the tests run the same code (SPEC §2.3).
+def syncCore = file('../../../sync-core/src/main')
+
+android {
+  namespace "in.moonman.hishaab.sync"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  sourceSets {
+    main {
+      java.srcDirs += ["${syncCore}/kotlin"]
+      resources.srcDirs += ["${syncCore}/resources"]
+    }
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+// Dependencies of the sync-core sources. Keep in step with sync-core/build.gradle.kts.
+dependencies {
+  implementation "com.cronutils:cron-utils:9.2.1"
+}
