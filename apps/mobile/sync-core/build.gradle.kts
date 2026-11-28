@@ -24,9 +24,13 @@ java {
 // Keep these versions in step with modules/hishaab-sync/android/build.gradle, which compiles the same sources.
 dependencies {
     implementation("com.cronutils:cron-utils:9.2.1")
+    // Device API client (SPEC-M022). 4.x like React Native (which pins 4.9.2 with okhttp-urlconnection);
+    // OkHttp 5 would override RN's copy for the whole app.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Reads filter-rules.json (JsonElement only, no compiler plugin). 1.9.x is the line built for
+    // Kotlin 2.2 (newer lines carry metadata the 2.2 compiler may reject).
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
 
-    // 1.9.x is the line built for Kotlin 2.2 (newer lines carry metadata the 2.2 compiler may reject).
-    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -37,6 +41,10 @@ dependencies {
 tasks.processTestResources {
     from(rootDir.resolve("../../../hishaab-backend/src/test/resources")) {
         include("contract/*.json")
+    }
+    // The backend classifier rules, for FilterRulesDriftTest (SPEC §4.3). Lands as /classify/*.yml.
+    from(rootDir.resolve("../../../hishaab-backend/src/main/resources")) {
+        include("classify/*.yml")
     }
 }
 

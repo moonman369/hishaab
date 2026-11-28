@@ -70,7 +70,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       versionCode: 1,
       // Sync state and the encrypted token blob must not travel in Google backups (H-5).
       allowBackup: false,
-      // Nothing beyond what modules declare. READ_SMS arrives with the sync worker (SPEC-M022).
+      // Nothing beyond what modules declare. READ_SMS and INTERNET come from the hishaab-sync module's
+      // manifest (SPEC-M022); library permissions merge in even with this list empty.
       permissions: [],
     },
     plugins: ['expo-router'],
@@ -80,7 +81,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // From `eas init` (2026-11-27). Public identifier, not a secret.
       eas: {
         projectId: '6bbe352f-f68c-4cb6-8ac9-6b4ba5624916',
-        owner: 'moonman369'
       },
     },
   };

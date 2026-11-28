@@ -1,0 +1,247 @@
+{
+  "description": "Upload-filter contract (mobile SPEC-M021 §4.3). The phone's UploadFilter must give expectedDecision/expectedReason; the backend classifier must give backendClass (SmsFilterVectorsTest, task B-1). Safety invariant (R-M021-6): no vector dropped for its CONTENT (OTP, PROMO, NO_MONEY) has backendClass TRANSACTION, INVESTMENT_CONFIRMATION or FAILED_TXN. Drops for the sender or shape (NOT_A_SENDER_ID, NOT_TICKED, NOT_ON_SERVER_ALLOWLIST, INVALID) are the user's choice or a server limit and may carry any class. SYNTHETIC ONLY (HLD D-25): shapes follow real messages, every value is invented.",
+  "tickedSenders": ["AXISBK", "SBIINB", "SBIUPI", "SBICRD", "ALPHMF"],
+  "serverAllowlist": ["*"],
+  "vectors": [
+    {
+      "name": "upi_debit_axis",
+      "sender": "AX-AXISBK-S",
+      "body": "INR 450.00 debited from A/c no. XX4821 on 17-11-26 for UPI/P2M/600011112222/CHAIPOINT. Not you? Call 1800-000-0000 - Axis Bank",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "upi_debit_sbi_currencyless_amount",
+      "sender": "VM-SBIUPI-T",
+      "body": "Dear UPI user A/C X7302 debited by 28.0 on date 17Nov26 trf to TEA STALL Refno 600022223333. If not u? call 1800000000. -SBI",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "upi_debit_upper_case_and_extra_spaces",
+      "sender": "ax-axisbk-s",
+      "body": "INR  1,050.00   DEBITED from A/c   XX4821 on 16-11-26 for UPI/P2A/600077778888/RAVI K.  - AXIS BANK",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "upi_debit_with_otp_warning_footer",
+      "sender": "AX-AXISBK-S",
+      "body": "INR 450.00 debited from A/c no. XX4821 on 17-11-26 for UPI/P2M/600011113333/QUICKBITE. Never share your OTP with anyone - Axis Bank",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "card_spend_with_otp_warning_footer",
+      "sender": "JD-SBICRD-T",
+      "body": "Rs.799.00 spent on SBI Card ending 0417 at BOOKNOOK on 12/11/26. SBI Card never asks for OTP or PIN. Not you? Call 1860-000-0000",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "upi_credit_axis",
+      "sender": "AX-AXISBK-S",
+      "body": "Rs 2,500.00 credited to A/c XX4821 on 16-11-26 by UPI ref 600033334444 from RAVI K. -Axis Bank",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "credit_sbi_rupee_symbol_multiline",
+      "sender": "VM-SBIINB-S",
+      "body": "Dear Customer,\nYour A/c X7302 is credited by ₹1,23,456.78 on 16Nov26 transfer from ACME PAYROLL Ref No 600044445555\n-SBI",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "paid_rupee_symbol_with_space",
+      "sender": "VM-SBIUPI-S",
+      "body": "₹ 75 paid to CHAIPOINT via UPI from A/c X7302 on 17-11-26. Ref 600099990000 -SBI",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "card_spend_sbi",
+      "sender": "JD-SBICRD-T",
+      "body": "Rs.2,000 spent on SBI Card ending 0417 at BOOKNOOK on 15/11/26. Avl Lmt Rs.48,000",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "card_spend_axis",
+      "sender": "AX-AXISBK-S",
+      "body": "Spent INR 1,249.00 Axis Bank Card no. XX0932 17-11-26 19:42:10 IST MEGAMART Avl Limit: INR 98,751.00 Not you? SMS BLOCK 0932 to 919900000000",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "credit_card_bill_paid_sbi",
+      "sender": "JD-SBICRD-T",
+      "body": "Payment of Rs 15,000.00 received towards your SBI Credit Card ending 0417 on 14/11/26. Thank you.",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "credit_card_bill_paid_axis",
+      "sender": "AX-AXISBK-S",
+      "body": "Payment of INR 8,420.50 has been received on your Axis Bank Credit Card XX0932 on 13-11-26.",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "fund_house_sip_processed",
+      "sender": "AD-ALPHMF-S",
+      "body": "Dear Investor, your SIP purchase of Rs 5,000.00 in Alpha Flexi Cap Fund - Direct Growth, Folio 7700112233, has been processed at NAV 52.4310 for 95.362 units on 14-11-2026. - Alpha MF",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "INVESTMENT_CONFIRMATION"
+    },
+    {
+      "name": "fund_house_units_allotted",
+      "sender": "AD-ALPHMF-S",
+      "body": "Units allotted: 40.120 in Alpha Liquid Fund, Folio No 7700445566, for Rs 2,000 at NAV Rs 49.85 (14/11/2026). - Alpha MF",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "INVESTMENT_CONFIRMATION"
+    },
+    {
+      "name": "fund_house_allotted_without_rupee_amount",
+      "sender": "AD-ALPHMF-S",
+      "body": "Folio 7700112233: 95.362 units allotted at NAV 52.4310 in Alpha Flexi Cap Fund on 14-11-2026. - Alpha MF",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "INVESTMENT_CONFIRMATION"
+    },
+    {
+      "name": "mandate_reminder_future_debit",
+      "sender": "AX-AXISBK-S",
+      "body": "Rs 499 will be debited on 20-11 for your mandate towards STREAMFLIX. UMN 0000@axis",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "MANDATE_REMINDER"
+    },
+    {
+      "name": "sip_reminder_due",
+      "sender": "AD-ALPHMF-S",
+      "body": "Your SIP of Rs 5,000 in Alpha Flexi Cap Fund is due on 20-11-2026. Please keep sufficient balance. - Alpha MF",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "MANDATE_REMINDER"
+    },
+    {
+      "name": "failed_debit_with_amount",
+      "sender": "AX-AXISBK-S",
+      "body": "Txn of Rs 250.00 failed at QUICKBITE due to insufficient balance. -Axis Bank",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "FAILED_TXN"
+    },
+    {
+      "name": "declined_without_amount",
+      "sender": "VM-SBIUPI-T",
+      "body": "Your UPI transaction to RAVI K was declined. Reason: incorrect PIN. -SBI",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "FAILED_TXN"
+    },
+    {
+      "name": "balance_only_axis",
+      "sender": "AX-AXISBK-S",
+      "body": "Available balance in A/c XX4821 is INR 12,340.55 as on 17-11-26. -Axis Bank",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "BALANCE_ONLY"
+    },
+    {
+      "name": "balance_only_sbi",
+      "sender": "VM-SBIINB-S",
+      "body": "Your A/c X7302 balance is Rs.8,765.00 on 17Nov26. -SBI",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "BALANCE_ONLY"
+    },
+    {
+      "name": "card_statement_with_amount",
+      "sender": "JD-SBICRD-T",
+      "body": "Your SBI Card statement for Nov: Total Amt Due Rs.12,345.00, Min Amt Due Rs.620.00, due by 05-12-26.",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "STATEMENT"
+    },
+    {
+      "name": "card_statement_with_amount_axis",
+      "sender": "AX-AXISBK-S",
+      "body": "Axis Bank Credit Card XX0932 statement generated. Total amount due INR 4,210.00, minimum amount due INR 210.00. Pay by 03-12-26.",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "STATEMENT"
+    },
+    {
+      "name": "promo_that_reports_a_credit",
+      "sender": "AX-AXISBK-S",
+      "body": "Congrats! Rs 250 cashback credited to A/c XX4821. Shop more with exclusive offers! -Axis Bank",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "reward_credit_with_congratulations",
+      "sender": "VM-SBIINB-S",
+      "body": "Congratulations! Rs.100 reward credited to your A/c X7302 for using UPI. -SBI",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "crlf_line_endings_debit",
+      "sender": "AX-AXISBK-S",
+      "body": "INR 320.00 debited from A/c no. XX4821 on 17-11-26\r\nfor UPI/P2M/600055556666/BAKEHOUSE.\r\nNot you? Call 1800-000-0000 ",
+      "expectedDecision": "UPLOAD", "expectedReason": null, "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "pure_otp_code_first",
+      "sender": "AX-AXISBK-S",
+      "body": "482913 is your OTP for login to Axis Mobile. Valid for 5 mins. Do not share it with anyone.",
+      "expectedDecision": "DROP", "expectedReason": "OTP", "backendClass": "OTP"
+    },
+    {
+      "name": "pure_otp_wording_first",
+      "sender": "JD-SBICRD-T",
+      "body": "OTP for transaction on SBI Card ending 0417 is 739204. Valid for 10 min. Do not share. -SBI",
+      "expectedDecision": "DROP", "expectedReason": "OTP", "backendClass": "OTP"
+    },
+    {
+      "name": "otp_with_amount_no_completed_action",
+      "sender": "AX-AXISBK-S",
+      "body": "482913 is your OTP for txn of Rs 500.00 at AMAZON. Do not share.",
+      "expectedDecision": "DROP", "expectedReason": "OTP", "backendClass": "OTP"
+    },
+    {
+      "name": "login_code_phone_wording",
+      "sender": "AX-AXISBK-S",
+      "body": "Your login code for Axis Mobile is 5820. Do not share it.",
+      "expectedDecision": "DROP", "expectedReason": "OTP", "backendClass": "UNKNOWN"
+    },
+    {
+      "name": "security_code_with_amount_phone_wording",
+      "sender": "VM-SBIINB-S",
+      "body": "Use security code 66120 to approve the payment of Rs 1,500 to MEGAMART. Do not share. -SBI",
+      "expectedDecision": "DROP", "expectedReason": "OTP", "backendClass": "UNKNOWN"
+    },
+    {
+      "name": "promo_loan_offer",
+      "sender": "AX-AXISBK-S",
+      "body": "Pre-approved personal loan of Rs 5,00,000 for you! Apply now at low rates. T&C apply. -Axis Bank",
+      "expectedDecision": "DROP", "expectedReason": "PROMO", "backendClass": "PROMO"
+    },
+    {
+      "name": "promo_cashback_phone_wording",
+      "sender": "AX-AXISBK-S",
+      "body": "Get 10% cashback on your card. Shop now!",
+      "expectedDecision": "DROP", "expectedReason": "PROMO", "backendClass": "UNKNOWN"
+    },
+    {
+      "name": "promo_hindi_mixed_script",
+      "sender": "VM-SBIINB-S",
+      "body": "विशेष ऑफर! अपने कार्ड पर 20% off पाएं। Hurry, limited period offer! -SBI",
+      "expectedDecision": "DROP", "expectedReason": "PROMO", "backendClass": "PROMO"
+    },
+    {
+      "name": "statement_ready_no_amount",
+      "sender": "VM-SBIINB-S",
+      "body": "Your account statement for Oct is ready",
+      "expectedDecision": "DROP", "expectedReason": "NO_MONEY", "backendClass": "STATEMENT"
+    },
+    {
+      "name": "bank_notice_no_amount",
+      "sender": "VM-SBIINB-S",
+      "body": "Dear Customer, your KYC is due for update. Visit the nearest branch. -SBI",
+      "expectedDecision": "DROP", "expectedReason": "NO_MONEY", "backendClass": "UNKNOWN"
+    },
+    {
+      "name": "personal_phone_number",
+      "sender": "+919800000000",
+      "body": "Hey, sent you Rs 500 for dinner, check",
+      "expectedDecision": "DROP", "expectedReason": "NOT_A_SENDER_ID", "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "short_numeric_code",
+      "sender": "56767",
+      "body": "Your parcel is out for delivery today.",
+      "expectedDecision": "DROP", "expectedReason": "NOT_A_SENDER_ID", "backendClass": "UNKNOWN"
+    },
+    {
+      "name": "unticked_bank_sender",
+      "sender": "VM-HDFCBK-S",
+      "body": "Rs 300.00 debited from a/c **6612 on 17-11-26 to VPA shop@okbank. Not you? Call 1800-000-0000",
+      "expectedDecision": "DROP", "expectedReason": "NOT_TICKED", "backendClass": "TRANSACTION"
+    },
+    {
+      "name": "body_with_nul",
+      "sender": "AX-AXISBK-S",
+      "body": "INR 100.00 debited from A/c XX4821\u0000 on 17-11-26 - Axis Bank",
+      "expectedDecision": "DROP", "expectedReason": "INVALID", "backendClass": "TRANSACTION"
+    }
+  ]
+}

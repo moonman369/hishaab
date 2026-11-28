@@ -180,10 +180,10 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 0 Foundation | SPEC-M000 | Monorepo + generated API client + drift check | — | DONE |
 | | SPEC-M001 | `core`: money, IST dates, errors, filter object | M000 | DONE |
 | | SPEC-M002 | Expo app skeleton, EAS profiles, Android OAuth client | M000 | IN PROGRESS (code done, `eas init` done; OAuth client, keystore backup and device checks AC-M002-1/2 are Ayan's) |
-| 1 Sign-in | SPEC-M010 | Sign-in, token storage, single-flight refresh | M001, M002 | TODO |
+| 1 Sign-in | SPEC-M010 | Sign-in, token storage, single-flight refresh | M001, M002 | IN PROGRESS (code + tests done; first compile in the next EAS build; device check AC-M010-6 is Ayan's) |
 | 2 Sync | SPEC-M020 | Sync core (id, sender, read window, batches, next run) | M002 | DONE (laptop tests; first device build comes with M002) |
-| | SPEC-M021 | **Upload filter** (on-phone message filter) | M020 | TODO |
-| | SPEC-M022 | Sync worker (inbox, upload, WorkManager, status) | M020, M021 | TODO |
+| | SPEC-M021 | **Upload filter** (on-phone message filter) | M020 | DONE (approved by Ayan 2026-11-28; device run of the vectors pending with the first build) |
+| | SPEC-M022 | Sync worker (inbox, upload, WorkManager, status) | M020, M021 | IN PROGRESS (run logic + device API done and laptop-tested; Android classes written but not yet compiled; device checks need the M023 bridge) |
 | | SPEC-M023 | Bridge + Sync home screen | M010, M022 | TODO |
 | 3 Setup | SPEC-M030 | Setup flow (register, permissions, sender picker, battery, backfill) | M023 | TODO |
 | 4 Push | SPEC-M040 | Push notifications | M030 | TODO |
@@ -409,9 +409,9 @@ addStatusListener(cb: (s: SyncStatus) => void): Subscription
 **Out of scope:** biometric lock (M050).
 
 **Tasks**
-- [ ] Kotlin `GoogleSignIn` + bridge function
-- [ ] Token store + mutator + single-flight refresh + tests
-- [ ] Sign-in screen, dev password login
+- [x] Kotlin `GoogleSignIn` + bridge function (`auth/GoogleSignIn.kt`, `googleIdToken`; not compiled yet)
+- [x] Token store + mutator + single-flight refresh + tests (`src/auth/tokens.ts`, `session.ts`; `test/auth/*`: 26 tests)
+- [x] Sign-in screen, dev password login (`app/sign-in.tsx`, `src/auth/SignInView.tsx`, `AuthProvider.tsx`)
 - [ ] Device check AC-M010-6 (needs the Android OAuth client)
 
 ---
@@ -510,7 +510,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - R-M021-3 Every decision records the `rule` that fired (e.g. `OTP:code_with_wording`), for the dropped list and tests.
 - R-M021-4 `filter-rules.json` carries `version`; changing any list bumps it. A new version makes the next run re-read the whole backfill window (R-M020-3) so newly-allowed messages are not missed.
 - R-M021-5 The shared vectors (§4.3) cover at least: pure OTP; OTP with amount but no completed action; debit SMS with an OTP-warning footer (UPLOAD); UPI debit; UPI credit; card spend; credit-card bill paid; fund-house allotment; SIP reminder; failed/declined debit; balance-only alert; promotion; promotion that also reports a credit (UPLOAD); bank notice with no amount (DROP `NO_MONEY`); personal phone number (DROP `NOT_A_SENDER_ID`); unticked bank sender; body with NUL; CRLF line endings; Hindi/mixed-script promo. At least 2 variants per UPLOAD shape (amount formats, spacing, case).
-- R-M021-6 **Safety invariant** (checked by the backend side of the vectors, task B-1): no vector with `expectedDecision = DROP` has `backendClass` `TRANSACTION`, `INVESTMENT_CONFIRMATION` or `FAILED_TXN`.
+- R-M021-6 **Safety invariant** (checked by both sides of the vectors, task B-1): no vector dropped for its **content** (`OTP`, `PROMO`, `NO_MONEY`) has `backendClass` `TRANSACTION`, `INVESTMENT_CONFIRMATION` or `FAILED_TXN`. Sender and shape drops (`NOT_A_SENDER_ID`, `NOT_TICKED`, `NOT_ON_SERVER_ALLOWLIST`, `INVALID`) may carry any class: they are your choice or a server limit (reworded 2026-11-28, Q-M9). The phone also enforces it for every message, not only the vectors (§6).
 - R-M021-7 Dropped messages are never uploaded automatically later. They are listed **on the phone only** (`getDropped`) with sender, date, reason and a short sample, so you can spot a wrong drop.
 - R-M021-8 A wrong drop is fixed by changing the rules (new version + vector), never by a hidden toggle. *(Optional "upload this one anyway" with a permanent-upload warning: open question Q-M6.)*
 
@@ -531,11 +531,12 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 **Out of scope:** parsing, categorising, dedup (backend only, HLD D-03).
 
 **Tasks**
-- [ ] Read the backend `classify/*.yml` and copy the fragments into `filter-rules.json` (record the git sha)
-- [ ] `FilterRules` loader + `UploadFilter`
-- [ ] Write `sms-filter-vectors.json` (synthetic, D-25) in `hishaab-backend/src/test/resources/contract/`
-- [ ] Phone tests; **backend task B-1** (§7) for the other half of the contract
-- [ ] Ayan reviews the vectors before M022 starts (H-2)
+- [x] Read the backend `classify/*.yml` and copy the fragments into `filter-rules.json` (record the git sha): generated verbatim, `derivedFrom: classify/common.yml @ 0c7abdb`; `FilterRulesDriftTest` fails if they drift
+- [x] `FilterRules` loader + `UploadFilter`
+- [x] Write `sms-filter-vectors.json` (synthetic, D-25) in `hishaab-backend/src/test/resources/contract/` (40 vectors)
+- [x] Phone tests (`UploadFilterTest`, `UploadFilterSafetyTest`, `FilterRulesDriftTest`); **backend task B-1** done (`classify/internal/SmsFilterVectorsTest`, 42 tests)
+- [x] Ayan reviews the vectors before M022 starts (H-2): approved 2026-11-28
+- [ ] Device check: run the vectors through the filter on the phone (Android's ICU regex may treat `\d`/`\b` differently from the JVM; see §6)
 
 ---
 
@@ -590,10 +591,12 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 **Tests:** `SyncRunTest` (the run as a plain class with fake inbox/API/store, so it runs on the JVM), `SchedulerTest`; device checks above.
 
 **Tasks**
-- [ ] `SyncRun` (pure-ish orchestration behind interfaces) + JVM tests
-- [ ] InboxReader, DeviceApi, SecretStore, SyncStateStore
-- [ ] SyncWorker + Scheduler + run lock
-- [ ] Device checks AC-M022-8..10
+- [x] `SyncRun` (pure-ish orchestration behind interfaces) + JVM tests (`SyncRunTest`: AC-M022-1..7, R-M022-1/3/6/7/9)
+- [x] DeviceApi (`OkHttpDeviceApi` in sync-core, tested against the JDK's HTTP server), `SyncState` + codec, `RunLock`
+- [x] InboxReader, SecretStore (+ `DeviceSecrets`), PrefsSyncStateStore (Android; not compiled yet)
+- [x] SyncWorker + Scheduler (Android; not compiled yet)
+- [ ] First compile of the Android classes (next EAS build)
+- [ ] Device checks AC-M022-8..10 (need the M023 bridge to configure the phone and start runs)
 
 ---
 
@@ -873,7 +876,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-11-26 | all | Build the **sync-only app first** (Milestone 1 = M000–M030), screens after | Real data must exist before the UI is designed around it | Ayan |
 | 2026-11-26 | M020 | Pure sync logic in a plain Kotlin/JVM project (`sync-core`) compiled into the module | Fast laptop tests with only a JDK; no emulator or Android SDK needed | Claude |
 | 2026-11-26 | M021 | **The phone filters before upload**, with simple keyword rules plus the backend classifier's own rules and safety bias; enforced by shared vectors read by both sides | The server accepts every sender (`["*"]`, backend Q-8) and keeps uploads forever | Ayan (requirement) / Claude (design) |
-| 2026-11-26 | M021 | The phone drops only OTP, promo, no-money, unticked, non-header and invalid messages; reminders, balance alerts, failed payments and amount-bearing statements from ticked senders are uploaded | The phone protects privacy and cuts noise; classification stays on the server (HLD D-03), and raw messages are the base for rebuilds | Claude — **Ayan to confirm (Q-M4)** |
+| 2026-11-26 | M021 | The phone drops only OTP, promo, no-money, unticked, non-header and invalid messages; reminders, balance alerts, failed payments and amount-bearing statements from ticked senders are uploaded | The phone protects privacy and cuts noise; classification stays on the server (HLD D-03), and raw messages are the base for rebuilds | Claude — confirmed by Ayan 2026-11-28 (Q-M4) |
 | 2026-11-26 | M021 | Empty ticked-sender set = upload nothing | Safe default; "everything" is never implied | Claude |
 | 2026-11-26 | M020 | Local `scannedThroughMs` (moves only after a fully successful run) plus a 48 h overlap decides where the next read starts; a filter-rules version change re-reads the backfill window | The server cursor moves only on uploads; late SMS carry old dates; newly allowed messages must not be missed | Claude |
 | 2026-11-26 | M022 | The upload runs entirely in Kotlin (WorkManager); the device token never returns to JS | The daily run must work when the app is closed; fewer places hold the token | Claude |
@@ -893,6 +896,25 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-11-26 | M020 | sync-core: Kotlin 2.2.21 with language/API version 2.2 and JVM target 17 (no toolchain download); kotlinx-serialization-json 1.9.0 (tests only); cron-utils 9.2.1 with `CronType.SPRING53` | Same Kotlin line (2.2.x) Expo compiles the module with; runs on the installed JDK | Claude |
 | 2026-11-26 | M020 | `SenderIds.middlePart` copies the backend's actual rule (`^(?:[A-Z0-9]{2}-)?([A-Z]{3,8})(?:-[A-Z])?$` after a Java-whitespace strip), which is slightly wider than the §4.2 text (the prefix may contain digits) | §4.2 says "same rule as backend"; the backend code is the source of truth | Claude |
 | 2026-11-26 | M020 | `NextRun` also returns `INVALID_ZONE` for an unknown `scanZone` and falls back like `INVALID_CRON` | A bad zone must not break scheduling | Claude |
+| 2026-11-28 | M021 | `filter-rules.json` holds the backend's regexes **verbatim**: all fragments and all 8 classes in the backend check order (not re-written word lists). The phone evaluates them like `RuleBasedClassifier`, so it knows the class the backend would give each message | One source of truth; no hand-copy errors; the drift test compares against `common.yml` itself | Claude — approved by Ayan 2026-11-28 |
+| 2026-11-28 | M021 | Hard guard: no content drop (F5–F7) applies when the backend would class the message TRANSACTION, INVESTMENT_CONFIRMATION or FAILED_TXN | Makes R-M021-6 hold for every message, not only the vectors | Claude — approved by Ayan 2026-11-28 |
+| 2026-11-28 | M021 | F7 also keeps failed/declined messages without an amount (backend FAILED_TXN) | The backend needs failed payments (SPEC-046); the spec's F7 text alone would drop "Your UPI payment was declined." | Claude — approved by Ayan 2026-11-28 |
+| 2026-11-28 | M021 | Phone-only extra wording: OTP (`passcode`, `security code`, `login code`, `auth code`, `mpin`, `one-time pin`, `secret code` + a 4–8 digit code) and promo (`shop now`, `buy now`, `shop more`, `discount`, `voucher`, `coupon code`, `cashback offer`, `N% cashback`), both refused when a completed movement is present | The spec asks for them, and AC-M021-8's "10% cashback… Shop now!" is not a backend PROMO. Without the OTP extras, "Use security code 66120 to approve the payment of Rs 1,500" would be uploaded | Claude — approved by Ayan 2026-11-28 |
+| 2026-11-28 | M021 | `FilterResult` has a 4th field `backendClass`; UPLOAD records `rule = "UPLOAD:<class>"` | For the dropped list, tests and logs (R-M021-3) | Claude |
+| 2026-11-28 | M021 | Text normalisation spells out Java's `\s` as `[ \t\n\u000B\f\r]`; the copied regexes keep `\d`/`\b` as written | Android's ICU regex can be more Unicode-aware than the JVM. `\s` was easy to pin; `\d`/`\b` are checked on the device instead of rewriting the backend's regexes | Claude |
+| 2026-11-28 | M022 | `SyncRun`, `OkHttpDeviceApi`, `SyncState` (+ JSON codec) and `RunLock` live in sync-core (pure JVM); only the inbox, Keystore, prefs, worker and scheduler are Android code | Almost everything that can go wrong is tested on the laptop; the Android classes stay thin | Claude |
+| 2026-11-28 | M022 | Device API tested against the JDK's built-in `com.sun.net.httpserver` instead of OkHttp's MockWebServer | Real HTTP with no extra test dependency (H-7) | Claude |
+| 2026-11-28 | M022 | OkHttp **4.12.0**, not 5.x; coroutines 1.10.2; WorkManager 2.12.0 | React Native pins OkHttp 4.9.2 with `okhttp-urlconnection`; OkHttp 5 would override RN's copy app-wide. 4.12 stays on RN's major. Coroutines match expo-modules-core | Claude |
+| 2026-11-28 | M022 | Two unique works: the daily run `hishaab-sync` (one-time, delayed, re-enqueued with REPLACE as the last action of every run) and "Sync now" `hishaab-sync-now` (expedited, KEEP). The in-process `RunLock` stops them overlapping | A run re-enqueueing itself under its own name with KEEP is ignored (it is still running); REPLACE on one shared name would cancel a pending Sync now | Claude |
+| 2026-11-28 | M022 | Ticked senders are stored under their own prefs key and written only by `setTickedSenders`; run saves never write them | A run that started before you changed them could otherwise write the old set back | Claude |
+| 2026-11-28 | M022 | Extra error codes in `lastError`: `NOT_CONFIGURED`, `SMS_PERMISSION_MISSING`, `DEVICE_REVOKED` (with `NEEDS_SETUP`), `INTERNAL_ERROR` (unexpected exception: logged by class name only, run marked FAILED, daily run still rescheduled), `TIMEOUT`/`NETWORK`/`HTTP_5xx`/`HTTP_429` (retries) | Sync home can say what to fix (M023); a crash must never stop the daily chain | Claude |
+| 2026-11-28 | M022 | 429 is retried with WorkManager's backoff (30 s exponential); `Retry-After` is parsed but not used to delay | WorkManager cannot set a per-attempt delay; the backoff is longer than typical `Retry-After` values after a few tries | Claude |
+| 2026-11-28 | M010 | `jest-expo` approved (Q-M8). Its required peers `jest` 30, `@react-native/jest-preset`, `test-renderer`, plus `@jest/globals` (typed test imports, so tests type-check without `@types/jest`) count as part of it. Mobile tests live in `apps/mobile/test/` and are in the app's `tsc` set | Approved by Ayan; peers are required by jest-expo / RNTL 14 | Ayan / Claude |
+| 2026-11-28 | M010 | `Session` is the mobile `ApiFetcher`: adds base URL + bearer; refreshes when < 60 s are left or after a 401 (joining one shared refresh); retries once; a second 401 is returned as an error, not refreshed again. A network error during refresh keeps you signed in (code `NETWORK`); only a 401 / `REFRESH_TOKEN_REUSED` / `INVALID_REFRESH_TOKEN` / expired refresh token signs you out. Calls while signed out fail with `NOT_SIGNED_IN` without a request | R-M010-1..5; being offline must not sign you out | Claude |
+| 2026-11-28 | M010 | Signed in but the server unreachable at start = signed in with `me: null`, shown as "can't confirm who" (H-13), not signed out | Being offline is not a reason to lose the session | Claude |
+| 2026-11-28 | M010 | Credential Manager libraries: `androidx.credentials` 1.6.0, `credentials-play-services-auth` 1.6.0, `googleid` **1.2.0** (1.2.1 was tried: its classes carry Kotlin 2.4 metadata despite a POM naming stdlib 1.8, and the first EAS compile failed on it; check the class `kotlin.Metadata mv`, not the POM). Any other `GetCredentialException` maps to `CONFIG_ERROR` with the exception type (a constant) in the message | Built with Kotlin ≤ 2.1 (readable by the app's 2.2 compiler); a SHA-1/package mismatch surfaces as a generic credential error | Claude |
+| 2026-11-28 | M010 | The Google **web client id** is in `eas.json` (all profiles) and in the gitignored `apps/mobile/.env` for the local dev server. Copied from the root `.env` key `HISHAAB_GOOGLE_WEB_CLIENT_ID`; the client secret was not read | Public identifier, inside the APK anyway (GOOGLE-SIGN-IN.md: only the secret and keystore are private). A dev build loads its JS from Metro, which reads `.env`, not `eas.json` | Claude |
+| 2026-11-28 | M002 | EAS profiles extend a `base` profile pinning `node: 24.13.0` and `pnpm: 11.17.0` | The first EAS build failed in Install dependencies: the root `engines.node >= 24` (strict) vs the builder's default Node 22 | Claude |
 | | | | | |
 
 ---
@@ -906,17 +928,18 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | Q-M1 | Phone make, model and Android version | M030 battery steps, `minSdk` | Ayan |
 | Q-M2 | Also write ticked senders to the server's `senders.allowlist` (second safety layer, survives reinstall), or keep it phone-only as decided in backend Q-8? | M030 | Ayan |
 | Q-M3 | Biometric app lock: on by default? | M050 | Ayan |
-| Q-M4 | Confirm: upload reminders, balance alerts, failed payments and amount-bearing statements from ticked senders (backend ignores most of them) | M021 | Ayan |
+| Q-M4 | Confirm: upload reminders, balance alerts, failed payments and amount-bearing statements from ticked senders (backend ignores most of them) | M021 | ~~Ayan~~ **Answered 2026-11-28: yes, upload them** |
 | Q-M5 | `minSdk` (suggest Android 10 / API 29). Must be **≥ 26**: sync-core uses `java.time`; the React Native default is 24 | M002 | Ayan |
 | Q-M6 | Add "upload this one anyway" for a dropped message (with a permanent-upload warning)? | M021, M023 | Ayan |
 | Q-M7 | The backend contract marks almost no response field `required` (56 of 62 schemas have no `required` list), so every generated field is optional (`Summary.spentPaise: number \| undefined`). Fix on the backend (task B-5) before the screens (M051+)? | M051+ | Ayan |
-| Q-M8 | Approve `jest-expo` (Expo's Jest preset) for the mobile component tests from M010 on? It is how Jest runs in an Expo app, but it is not named in §2.2 | M010 | Ayan |
+| Q-M8 | Approve `jest-expo` (Expo's Jest preset) for the mobile component tests from M010 on? It is how Jest runs in an Expo app, but it is not named in §2.2 | M010 | ~~Ayan~~ **Answered 2026-11-28: yes** |
+| Q-M9 | R-M021-6 as written ("no DROP vector is TRANSACTION…") cannot hold for sender drops: a debit SMS from an unticked bank or a personal number is a backend TRANSACTION, but you chose not to upload it. The tests apply the invariant to **content** drops (OTP, PROMO, NO_MONEY) only. Agree to reword R-M021-6 that way? | M021 | ~~Ayan~~ **Answered 2026-11-28: yes; R-M021-6 reworded** |
 
 ### 7.2 Backend tasks this plan needs
 
 | # | Task | Needed by |
 |---|---|---|
-| B-1 | `SmsFilterVectorsTest`: run the backend classifier over `contract/sms-filter-vectors.json`, check `backendClass`, and enforce the safety invariant (R-M021-6) | M021 |
+| B-1 | `SmsFilterVectorsTest`: run the backend classifier over `contract/sms-filter-vectors.json`, check `backendClass`, and enforce the safety invariant (R-M021-6) — **done 2026-11-28** (`classify/internal/SmsFilterVectorsTest`) | M021 |
 | B-2 | *(optional)* Push data payload `{screen: "review"}` (gap G3) | M040 |
 | B-3 | *(optional)* `PATCH /devices/me` accepts the phone's status (state, last error, permission lost), so the web can show phone health (gap G4) | M057 |
 | B-4 | Set `HISHAAB_FIREBASE_CREDENTIALS` on the server | M040 |

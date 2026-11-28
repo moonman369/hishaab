@@ -1,2 +1,5 @@
-<manifest>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- SPEC-M022: read-only access to the SMS inbox (R-M022-8). No SEND/RECEIVE/WRITE SMS. -->
+  <uses-permission android:name="android.permission.READ_SMS" />
+  <uses-permission android:name="android.permission.INTERNET" />
 </manifest>

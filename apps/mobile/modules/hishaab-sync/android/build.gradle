@@ -27,7 +27,20 @@ android {
   }
 }
 
-// Dependencies of the sync-core sources. Keep in step with sync-core/build.gradle.kts.
 dependencies {
+  // Dependencies of the sync-core sources. Keep in step with sync-core/build.gradle.kts.
   implementation "com.cronutils:cron-utils:9.2.1"
+  implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0"
+  // OkHttp 4.x like React Native (4.9.2 + okhttp-urlconnection); 5.x would override RN's copy.
+  implementation "com.squareup.okhttp3:okhttp:4.12.0"
+
+  // Android side of the worker (SPEC-M022). Coroutines at Expo's version (expo-modules-core uses 1.10.2).
+  implementation "androidx.work:work-runtime-ktx:2.12.0"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+
+  // Google sign-in through Credential Manager (SPEC-M010).
+  implementation "androidx.credentials:credentials:1.6.0"
+  implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
+  // 1.2.0, not 1.2.1: 1.2.1 carries Kotlin 2.4 metadata, unreadable by the app's Kotlin 2.2 compiler.
+  implementation "com.google.android.libraries.identity.googleid:googleid:1.2.0"
 }

@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "derivedFrom": "classify/common.yml @ 0c7abdb",
+  "comment": [
+    "SPEC-M021 upload filter rules. Section \"backend\" is a verbatim copy of hishaab-backend classify/common.yml",
+    "(FilterRulesDriftTest fails if they differ). Section \"phone\" holds phone-only extra drop wording; it can",
+    "never drop a message the backend would class TRANSACTION, INVESTMENT_CONFIRMATION or FAILED_TXN.",
+    "Changing anything here: bump \"version\" (the next run re-reads the backfill window, R-M021-4),",
+    "update contract/sms-filter-vectors.json, and get approval (H-2)."
+  ],
+  "backend": {
+    "checkOrder": [
+      "OTP",
+      "INVESTMENT_CONFIRMATION",
+      "PROMO",
+      "FAILED_TXN",
+      "MANDATE_REMINDER",
+      "BALANCE_ONLY",
+      "STATEMENT",
+      "TRANSACTION"
+    ],
+    "fragments": {
+      "amount": "(?:rs\\.?|inr|₹)\\s?\\d[\\d,]*(?:\\.\\d{1,2})?|\\(inr\\)\\s*\\d[\\d,]*(?:\\.\\d{1,2})?|(?<=debited by |credited by )\\d[\\d,]*(?:\\.\\d{1,2})?",
+      "not_future": "(?<!will be )(?<!to be )(?<!shall be )(?<!would be )(?<!may be )(?<!will get )(?<!can be )(?<!being )(?<!not be )(?<!not )",
+      "done": "{{not_future}}\\b(?:debited|credited|spent|withdrawn|withdrawal|sent|received|paid|deposited|transferred|deducted|refunded|reversed|processed)\\b|\\btransaction has been done\\b"
+    },
+    "classes": {
+      "OTP": [
+        {
+          "name": "otp-with-code",
+          "all": [
+            "\\b(?:otp|one[- ]time password|verification code)\\b[^.]{0,60}?\\b\\d{4,8}\\b|\\b\\d{4,8}\\b is (?:your|the) (?:otp|one[- ]time password|verification code)\\b"
+          ],
+          "none": [
+            "{{done}}"
+          ]
+        }
+      ],
+      "INVESTMENT_CONFIRMATION": [
+        {
+          "name": "folio-processed-units-or-nav",
+          "all": [
+            "\\bfolio\\b",
+            "{{not_future}}\\b(?:processed|allotted|alotted)\\b",
+            "\\b(?:units?|nav)\\b"
+          ],
+          "none": []
+        }
+      ],
+      "PROMO": [
+        {
+          "name": "marketing-words",
+          "all": [
+            "\\b(?:offers?|pre-?approved|apply now|click here|limited period|hurry|exclusive|congratulations|eligible for|upgrade now|lowest emi|win)\\b|\\d+\\s?% off|t&c apply"
+          ],
+          "none": [
+            "{{done}}",
+            "\\bstatement\\b"
+          ]
+        }
+      ],
+      "FAILED_TXN": [
+        {
+          "name": "failed-or-declined",
+          "all": [
+            "\\b(?:failed|declined|unsuccessful|not successful|could not be (?:processed|completed))\\b"
+          ],
+          "none": [
+            "{{done}}"
+          ]
+        }
+      ],
+      "MANDATE_REMINDER": [
+        {
+          "name": "future-debit",
+          "all": [
+            "\\b(?:will be|to be|shall be|is scheduled to be|would be) (?:auto-?)?(?:debited|deducted|charged|paid)\\b|\\bscheduled (?:for|on)\\b|\\bdue (?:on|by|for debit)\\b|\\bupcoming (?:debit|payment|mandate|sip)\\b|\\bpre-?debit notification\\b"
+          ],
+          "none": [
+            "{{done}}",
+            "\\bstatement\\b|\\b(?:total|min(?:imum)?)\\.? ?(?:amt\\.?|amount)? ?due\\b"
+          ]
+        },
+        {
+          "name": "mandate-or-sip-registered",
+          "all": [
+            "\\b(?:mandate|sip|systematic investment plan)\\b.{0,120}?\\b(?:created|registered)\\b"
+          ],
+          "none": [
+            "{{done}}"
+          ]
+        }
+      ],
+      "BALANCE_ONLY": [
+        {
+          "name": "balance-without-movement",
+          "all": [
+            "\\b(?:avl|avbl|available|clr|closing|ledger|a/c|account)\\.? ?(?:bal|balance)\\b|\\bbalance (?:in|of|is)\\b",
+            "{{amount}}"
+          ],
+          "none": [
+            "{{done}}"
+          ]
+        }
+      ],
+      "STATEMENT": [
+        {
+          "name": "card-or-account-statement",
+          "all": [
+            "\\bstatement\\b|\\b(?:total|min(?:imum)?)\\.? ?(?:amt\\.?|amount)? ?due\\b"
+          ],
+          "none": [
+            "{{done}}"
+          ]
+        }
+      ],
+      "TRANSACTION": [
+        {
+          "name": "amount-and-completed-action",
+          "all": [
+            "{{amount}}",
+            "{{done}}"
+          ],
+          "none": []
+        }
+      ]
+    }
+  },
+  "phone": {
+    "otpExtra": [
+      {
+        "name": "extra-wording-with-code",
+        "all": [
+          "\\b(?:passcode|pass code|security code|login code|authentication code|auth code|mpin|one[- ]time pin|secret code)\\b[^.]{0,60}?\\b\\d{4,8}\\b|\\b\\d{4,8}\\b is (?:your|the) (?:passcode|security code|login code|authentication code|auth code|mpin|secret code)\\b"
+        ],
+        "none": [
+          "{{done}}"
+        ]
+      }
+    ],
+    "promoExtra": [
+      {
+        "name": "extra-marketing-words",
+        "all": [
+          "\\b(?:cashback offer|shop now|buy now|shop more|grab (?:the|this|your)|discount|voucher|coupon code)\\b|\\d+\\s?% cashback"
+        ],
+        "none": [
+          "{{done}}",
+          "\\bstatement\\b"
+        ]
+      }
+    ],
+    "investmentWording": [
+      "\\bfolio\\b",
+      "\\b(?:units?|nav)\\b"
+    ]
+  }
+}

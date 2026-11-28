@@ -8,4 +8,5 @@ packages:
 nodeLinker: hoisted
 engineStrict: true
 allowBuilds:
+  '@parcel/watcher': false
   esbuild: false

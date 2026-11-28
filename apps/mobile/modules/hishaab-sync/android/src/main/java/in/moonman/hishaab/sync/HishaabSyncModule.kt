@@ -1,6 +1,9 @@
 package `in`.moonman.hishaab.sync
 
+import `in`.moonman.hishaab.sync.auth.GoogleSignIn
 import `in`.moonman.hishaab.sync.core.SyncCore
+import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -12,6 +15,12 @@ class HishaabSyncModule : Module() {
     // SPEC-M002 bring-up: proves JS → Kotlin works and sync-core is compiled in.
     Function("ping") {
       "pong · sync-core ${SyncCore.VERSION}"
+    }
+
+    // SPEC-M010: Google ID token from Credential Manager.
+    AsyncFunction("googleIdToken") Coroutine { webClientId: String ->
+      val activity = appContext.currentActivity ?: throw CodedException("CONFIG_ERROR", "no activity to show sign-in", null)
+      GoogleSignIn.idToken(activity, webClientId)
     }
   }
 }

@@ -29,3 +29,6 @@ apps/mobile/sync-core/build/
 
 # packages/api test scratch
 .test-work-*/
+
+credentials/
+credentials.json

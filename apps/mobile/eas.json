@@ -4,32 +4,48 @@
     "appVersionSource": "local"
   },
   "build": {
+    "base": {
+      "node": "24.13.0",
+      "pnpm": "11.17.0"
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
-      "android": { "buildType": "apk" },
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
         "APP_VARIANT": "development",
         "EXPO_PUBLIC_API_BASE": "http://localhost:8080",
-        "EXPO_PUBLIC_PASSWORD_LOGIN": "true"
+        "EXPO_PUBLIC_PASSWORD_LOGIN": "true",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "56723052329-kohme7o1h7c1jorqmnog3o480ksoomf8.apps.googleusercontent.com"
       }
     },
     "preview": {
+      "extends": "base",
       "distribution": "internal",
-      "android": { "buildType": "apk" },
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
         "APP_VARIANT": "preview",
         "EXPO_PUBLIC_API_BASE": "https://api.hishaab.moonman.in",
-        "EXPO_PUBLIC_PASSWORD_LOGIN": "false"
+        "EXPO_PUBLIC_PASSWORD_LOGIN": "false",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "56723052329-kohme7o1h7c1jorqmnog3o480ksoomf8.apps.googleusercontent.com"
       }
     },
     "production": {
+      "extends": "base",
       "distribution": "internal",
-      "android": { "buildType": "apk" },
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
         "APP_VARIANT": "production",
         "EXPO_PUBLIC_API_BASE": "https://api.hishaab.moonman.in",
-        "EXPO_PUBLIC_PASSWORD_LOGIN": "false"
+        "EXPO_PUBLIC_PASSWORD_LOGIN": "false",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "56723052329-kohme7o1h7c1jorqmnog3o480ksoomf8.apps.googleusercontent.com"
       }
     }
   }
