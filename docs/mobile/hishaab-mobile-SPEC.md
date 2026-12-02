@@ -180,10 +180,10 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 0 Foundation | SPEC-M000 | Monorepo + generated API client + drift check | — | DONE |
 | | SPEC-M001 | `core`: money, IST dates, errors, filter object | M000 | DONE |
 | | SPEC-M002 | Expo app skeleton, EAS profiles, Android OAuth client | M000 | IN PROGRESS (code done, `eas init` done; OAuth client, keystore backup and device checks AC-M002-1/2 are Ayan's) |
-| 1 Sign-in | SPEC-M010 | Sign-in, token storage, single-flight refresh | M001, M002 | IN PROGRESS (code + tests done; first compile in the next EAS build; device check AC-M010-6 is Ayan's) |
+| 1 Sign-in | SPEC-M010 | Sign-in, token storage, single-flight refresh | M001, M002 | IN PROGRESS (code + tests done, compiles in EAS build 28db7642; device check AC-M010-6 is Ayan's) |
 | 2 Sync | SPEC-M020 | Sync core (id, sender, read window, batches, next run) | M002 | DONE (laptop tests; first device build comes with M002) |
 | | SPEC-M021 | **Upload filter** (on-phone message filter) | M020 | DONE (approved by Ayan 2026-11-28; device run of the vectors pending with the first build) |
-| | SPEC-M022 | Sync worker (inbox, upload, WorkManager, status) | M020, M021 | IN PROGRESS (run logic + device API done and laptop-tested; Android classes written but not yet compiled; device checks need the M023 bridge) |
+| | SPEC-M022 | Sync worker (inbox, upload, WorkManager, status) | M020, M021 | IN PROGRESS (run logic + device API laptop-tested; Android classes compile (EAS build 28db7642); device checks need the M023 bridge) |
 | | SPEC-M023 | Bridge + Sync home screen | M010, M022 | TODO |
 | 3 Setup | SPEC-M030 | Setup flow (register, permissions, sender picker, battery, backfill) | M023 | TODO |
 | 4 Push | SPEC-M040 | Push notifications | M030 | TODO |
@@ -409,7 +409,7 @@ addStatusListener(cb: (s: SyncStatus) => void): Subscription
 **Out of scope:** biometric lock (M050).
 
 **Tasks**
-- [x] Kotlin `GoogleSignIn` + bridge function (`auth/GoogleSignIn.kt`, `googleIdToken`; not compiled yet)
+- [x] Kotlin `GoogleSignIn` + bridge function (`auth/GoogleSignIn.kt`, `googleIdToken`; compiles)
 - [x] Token store + mutator + single-flight refresh + tests (`src/auth/tokens.ts`, `session.ts`; `test/auth/*`: 26 tests)
 - [x] Sign-in screen, dev password login (`app/sign-in.tsx`, `src/auth/SignInView.tsx`, `AuthProvider.tsx`)
 - [ ] Device check AC-M010-6 (needs the Android OAuth client)
@@ -595,7 +595,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - [x] DeviceApi (`OkHttpDeviceApi` in sync-core, tested against the JDK's HTTP server), `SyncState` + codec, `RunLock`
 - [x] InboxReader, SecretStore (+ `DeviceSecrets`), PrefsSyncStateStore (Android; not compiled yet)
 - [x] SyncWorker + Scheduler (Android; not compiled yet)
-- [ ] First compile of the Android classes (next EAS build)
+- [x] First compile of the Android classes: EAS development build 28db7642 (2026-11-28) succeeded, no warnings from our code
 - [ ] Device checks AC-M022-8..10 (need the M023 bridge to configure the phone and start runs)
 
 ---
@@ -915,6 +915,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-11-28 | M010 | Credential Manager libraries: `androidx.credentials` 1.6.0, `credentials-play-services-auth` 1.6.0, `googleid` **1.2.0** (1.2.1 was tried: its classes carry Kotlin 2.4 metadata despite a POM naming stdlib 1.8, and the first EAS compile failed on it; check the class `kotlin.Metadata mv`, not the POM). Any other `GetCredentialException` maps to `CONFIG_ERROR` with the exception type (a constant) in the message | Built with Kotlin ≤ 2.1 (readable by the app's 2.2 compiler); a SHA-1/package mismatch surfaces as a generic credential error | Claude |
 | 2026-11-28 | M010 | The Google **web client id** is in `eas.json` (all profiles) and in the gitignored `apps/mobile/.env` for the local dev server. Copied from the root `.env` key `HISHAAB_GOOGLE_WEB_CLIENT_ID`; the client secret was not read | Public identifier, inside the APK anyway (GOOGLE-SIGN-IN.md: only the secret and keystore are private). A dev build loads its JS from Metro, which reads `.env`, not `eas.json` | Claude |
 | 2026-11-28 | M002 | EAS profiles extend a `base` profile pinning `node: 24.13.0` and `pnpm: 11.17.0` | The first EAS build failed in Install dependencies: the root `engines.node >= 24` (strict) vs the builder's default Node 22 | Claude |
+| 2026-11-28 | M002 | The bridge entry class is `moonman.hishaab.sync.HishaabSyncModule` (not under `in.moonman.hishaab.sync` as in §2.3); every other Kotlin package keeps `in.moonman.hishaab…`. The app id stays `in.moonman.hishaab` | Expo autolinking writes the module class name verbatim into generated Kotlin (`ExpoModulesPackageList.kt`) without escaping keywords, so `in.` failed the third EAS build. Prebuild does escape the app's own package (writes it with backticks around `in`), so only this class had to move | Claude |
 | | | | | |
 
 ---

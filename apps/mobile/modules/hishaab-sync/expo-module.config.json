@@ -1,6 +1,10 @@
 {
-  "platforms": ["android"],
+  "platforms": [
+    "android"
+  ],
   "android": {
-    "modules": ["in.moonman.hishaab.sync.HishaabSyncModule"]
+    "modules": [
+      "moonman.hishaab.sync.HishaabSyncModule"
+    ]
   }
 }
