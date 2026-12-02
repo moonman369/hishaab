@@ -16,7 +16,7 @@
 import type { TransactionLinkedTxnDirection } from './transactionLinkedTxnDirection';
 
 export interface TransactionLinkedTxn {
-  amountPaise?: number;
+  amountPaise: number;
   direction?: TransactionLinkedTxnDirection;
   id?: string;
   kind?: string;

@@ -130,6 +130,31 @@ class OpenApiContractIT extends IntegrationTest {
                 .path("content").has("application/json")).isTrue();
     }
 
+    /**
+     * Task B-5 (mobile Q-M7): Jackson writes every record component, and a primitive one is never null, so in a
+     * response schema each primitive field is {@code required} (the generated clients then type money totals as
+     * {@code number}, not {@code number | undefined}). Reference fields may be null and stay optional; request
+     * schemas are left as validation declares them.
+     */
+    @Test
+    void B_5_primitiveFieldsOfResponseRecordsAreRequired() {
+        JsonNode schemas = doc.path("components").path("schemas");
+        for (var entry : Map.of("Summary", SummaryQuery.Summary.class, "TransactionItem", TransactionQuery.Item.class)
+                .entrySet()) {
+            Set<String> required = new TreeSet<>(schemas.path(entry.getKey()).path("required").valueStream()
+                    .map(JsonNode::asString).toList());
+            Set<String> primitives = new TreeSet<>(Arrays.stream(entry.getValue().getRecordComponents())
+                    .filter(c -> c.getType().isPrimitive()).map(RecordComponent::getName).toList());
+            assertThat(primitives).as(entry.getKey()).isNotEmpty();
+            assertThat(required).as(entry.getKey() + " required").isEqualTo(primitives);
+        }
+        assertThat(schemas.path("Summary").path("required").valueStream().map(JsonNode::asString).toList())
+                .contains("spentPaise", "receivedPaise", "refundsPaise", "investedPaise", "pendingPaise", "pendingCount")
+                .doesNotContain("lastScanAt", "groups", "from");
+        assertThat(schemas.path("DeviceRegisterDeviceRequest").path("required").valueStream().map(JsonNode::asString)
+                .toList()).as("request schemas unchanged").containsExactly("name");
+    }
+
     @Test
     void theDocsNeedNoLoginButTheApiStillDoes() {
         HttpResponse<String> docs = get("/v3/api-docs");

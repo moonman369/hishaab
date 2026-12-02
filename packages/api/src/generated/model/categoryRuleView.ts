@@ -22,5 +22,5 @@ export interface CategoryRuleView {
   matchType?: CategoryRuleViewMatchType;
   matchValue?: string;
   merchantName?: string;
-  priority?: number;
+  priority: number;
 }

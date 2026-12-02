@@ -15,7 +15,7 @@
  */
 
 export interface ScanBalances {
-  gap?: number;
-  ok?: number;
-  stale?: number;
+  gap: number;
+  ok: number;
+  stale: number;
 }

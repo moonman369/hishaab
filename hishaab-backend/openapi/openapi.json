@@ -157,6 +157,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "categoriesDeleted", "rulesMoved", "transactionsMoved" ],
         "type" : "object"
       },
       "CategoryInput" : {
@@ -291,6 +292,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "priority" ],
         "type" : "object"
       },
       "DeviceConfig" : {
@@ -316,6 +318,7 @@
             "type" : "array"
           }
         },
+        "required" : [ "backfillDays" ],
         "type" : "object"
       },
       "DeviceCreatedDevice" : {
@@ -377,6 +380,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "pushEnabled" ],
         "type" : "object"
       },
       "InvestmentCreated" : {
@@ -495,6 +499,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "expectedPaise" ],
         "type" : "object"
       },
       "InvestmentPatch" : {
@@ -632,6 +637,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "active", "amountPaise", "graceDays" ],
         "type" : "object"
       },
       "JdbcAuthStoreApiTokenCreated" : {
@@ -751,6 +757,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "alwaysAsk" ],
         "type" : "object"
       },
       "ProblemDetail" : {
@@ -836,6 +843,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "errors", "messagesProcessed", "orphans", "transactionsAfter", "transactionsBefore" ],
         "type" : "object"
       },
       "ReviewItemView" : {
@@ -903,6 +911,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "gap", "ok", "stale" ],
         "type" : "object"
       },
       "ScanInstalments" : {
@@ -916,6 +925,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "count", "paise" ],
         "type" : "object"
       },
       "ScanInvestments" : {
@@ -934,6 +944,7 @@
             "$ref" : "#/components/schemas/ScanInstalments"
           }
         },
+        "required" : [ "missedOpen" ],
         "type" : "object"
       },
       "ScanReport" : {
@@ -993,6 +1004,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "emailsIn", "errors", "openReviewCount", "reviewOpened", "smsIn", "spentPaise", "txnsCreated", "txnsMerged" ],
         "type" : "object"
       },
       "ScanRunPage" : {
@@ -1089,6 +1101,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "emailsIn", "errors", "reviewOpened", "smsIn", "txnsCreated", "txnsMerged" ],
         "type" : "object"
       },
       "ScanStep" : {
@@ -1234,6 +1247,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "investedPaise", "openReviewCount", "pendingCount", "pendingPaise", "receivedPaise", "refundsPaise", "spentPaise" ],
         "type" : "object"
       },
       "SummaryGroup" : {
@@ -1253,6 +1267,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "count", "spentPaise" ],
         "type" : "object"
       },
       "SummaryMail" : {
@@ -1437,6 +1452,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "amountPaise", "openReviewCount" ],
         "type" : "object"
       },
       "TransactionLinkedTxn" : {
@@ -1461,6 +1477,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "amountPaise" ],
         "type" : "object"
       },
       "TransactionMerchantRef" : {
@@ -1509,6 +1526,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "amountPaise" ],
         "type" : "object"
       }
     },

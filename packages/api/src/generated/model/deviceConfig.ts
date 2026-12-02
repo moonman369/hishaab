@@ -15,7 +15,7 @@
  */
 
 export interface DeviceConfig {
-  backfillDays?: number;
+  backfillDays: number;
   cursorMs?: number;
   scanCron?: string;
   scanZone?: string;

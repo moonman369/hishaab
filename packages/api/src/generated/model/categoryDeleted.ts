@@ -15,8 +15,8 @@
  */
 
 export interface CategoryDeleted {
-  categoriesDeleted?: number;
+  categoriesDeleted: number;
   movedTo?: string;
-  rulesMoved?: number;
-  transactionsMoved?: number;
+  rulesMoved: number;
+  transactionsMoved: number;
 }

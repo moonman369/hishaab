@@ -17,12 +17,20 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import java.lang.reflect.RecordComponent;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
@@ -81,6 +89,7 @@ class OpenApiConfig {
     @Bean
     OpenApiCustomizer hishaabContract() {
         return api -> {
+            requirePrimitives(api); // before renaming: schema keys are still class names
             renameSchemas(api);
             api.getComponents().addSchemas(PROBLEM, problemSchema());
             if (api.getPaths() != null) {
@@ -139,6 +148,107 @@ class OpenApiConfig {
                 .addProperty("instance", new StringSchema().format("uri"))
                 .addProperty("code", new StringSchema().description("Stable machine-readable error code"))
                 .required(List.of("code", "status", "title"));
+    }
+
+    // ---- required fields (task B-5) -------------------------------------------------------------------------
+
+    /**
+     * Jackson writes every record component (default inclusion), and a primitive one is never null, so in a schema
+     * used only by responses each primitive component is required. Reference components may be null and stay
+     * optional; schemas also used by requests keep what validation declares.
+     */
+    @SuppressWarnings("rawtypes")
+    private static void requirePrimitives(OpenAPI api) {
+        if (api.getComponents() == null || api.getComponents().getSchemas() == null || api.getPaths() == null) {
+            return;
+        }
+        Map<String, Schema> schemas = api.getComponents().getSchemas();
+        List<Schema> responseRoots = new ArrayList<>();
+        List<Schema> requestRoots = new ArrayList<>();
+        for (PathItem item : api.getPaths().values()) {
+            for (Operation op : item.readOperations()) {
+                if (op.getParameters() != null) {
+                    op.getParameters().stream().map(Parameter::getSchema).forEach(requestRoots::add);
+                }
+                if (op.getRequestBody() != null && op.getRequestBody().getContent() != null) {
+                    op.getRequestBody().getContent().values().forEach(m -> requestRoots.add(m.getSchema()));
+                }
+                if (op.getResponses() != null) {
+                    op.getResponses().values().stream().filter(r -> r.getContent() != null)
+                            .forEach(r -> r.getContent().values().forEach(m -> responseRoots.add(m.getSchema())));
+                }
+            }
+        }
+        Set<String> requests = reachable(requestRoots, schemas);
+        for (String name : reachable(responseRoots, schemas)) {
+            Class<?> type = classFor(name);
+            Schema schema = schemas.get(name);
+            if (requests.contains(name) || type == null || !type.isRecord() || schema.getProperties() == null) {
+                continue;
+            }
+            Set<String> required = new TreeSet<>(schema.getRequired() == null ? List.of() : schema.getRequired());
+            for (RecordComponent c : type.getRecordComponents()) {
+                if (c.getType().isPrimitive() && schema.getProperties().containsKey(c.getName())) {
+                    required.add(c.getName());
+                }
+            }
+            if (!required.isEmpty()) {
+                schema.setRequired(new ArrayList<>(required));
+            }
+        }
+    }
+
+    /** Names of the component schemas reachable from these roots through $refs. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static Set<String> reachable(List<Schema> roots, Map<String, Schema> schemas) {
+        Set<String> names = new TreeSet<>();
+        Set<Schema> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        Deque<Schema> todo = new ArrayDeque<>();
+        roots.stream().filter(Objects::nonNull).forEach(todo::add);
+        while (!todo.isEmpty()) {
+            Schema s = todo.pop();
+            if (!seen.add(s)) {
+                continue;
+            }
+            if (s.get$ref() != null && s.get$ref().startsWith(REF)) {
+                String name = s.get$ref().substring(REF.length());
+                Schema target = schemas.get(name);
+                if (target != null && names.add(name)) {
+                    todo.add(target);
+                }
+            }
+            if (s.getProperties() != null) {
+                ((Map<String, Schema>) s.getProperties()).values().forEach(todo::add);
+            }
+            if (s.getItems() != null) {
+                todo.add(s.getItems());
+            }
+            if (s.getAdditionalProperties() instanceof Schema a) {
+                todo.add(a);
+            }
+            for (List<Schema> list : new List[]{s.getAllOf(), s.getAnyOf(), s.getOneOf()}) {
+                if (list != null) {
+                    list.stream().filter(Objects::nonNull).forEach(todo::add);
+                }
+            }
+        }
+        return names;
+    }
+
+    /** {@code a.b.Outer.Inner} (the fully qualified schema name) to its class, trying {@code $} for nested types. */
+    private static Class<?> classFor(String fqn) {
+        String name = fqn;
+        while (true) {
+            try {
+                return Class.forName(name, false, OpenApiConfig.class.getClassLoader());
+            } catch (ClassNotFoundException | LinkageError e) {
+                int dot = name.lastIndexOf('.');
+                if (dot < 0) {
+                    return null;
+                }
+                name = name.substring(0, dot) + '$' + name.substring(dot + 1);
+            }
+        }
     }
 
     // ---- readable schema names -----------------------------------------------------------------------------

@@ -22,7 +22,7 @@ import type { TransactionMerchantRef } from './transactionMerchantRef';
 
 export interface TransactionItem {
   account?: TransactionAccountRef;
-  amountPaise?: number;
+  amountPaise: number;
   category?: TransactionCategoryRef;
   categorySource?: string;
   channel?: TransactionItemChannel;
@@ -30,7 +30,7 @@ export interface TransactionItem {
   id?: string;
   kind?: string;
   merchant?: TransactionMerchantRef;
-  openReviewCount?: number;
+  openReviewCount: number;
   parentId?: string;
   refNo?: string;
   sources?: TransactionItemSourcesItem[];

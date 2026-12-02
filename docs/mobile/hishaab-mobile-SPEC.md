@@ -190,7 +190,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 3 Setup | SPEC-M030 | Setup flow (register, permissions, sender picker, battery, backfill) | M023 | IN PROGRESS (seven screens + resume + tests done; device checks AC-M030-4/5 pending) |
 | 4 Push | SPEC-M040 | Push notifications | M030 | TODO |
 | 5 Screens | SPEC-M050 | App shell, tabs, theme, app lock | M010 | IN PROGRESS (tokens, theme, components, tabs, Settings, app lock done and tested; device check AC-M050-3 pending) |
-| | SPEC-M051 | Dashboard | M050 | TODO |
+| | SPEC-M051 | Dashboard | M050 | IN PROGRESS (dashboard view + Home wiring done and tested; device check pending) |
 | | SPEC-M052 | Transactions list + filters | M050 | TODO |
 | | SPEC-M053 | Transaction detail + edits (split, merge, unmerge) | M052 | TODO |
 | | SPEC-M054 | Review queue | M053 | TODO |
@@ -744,6 +744,12 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - AC-M051-2 Given `lastScanAt = null`, the bar says "Server scan: never".
 - AC-M051-3 Given `pendingCount 2, pendingPaise 124000`, "₹1,240.00 pending review (2)" is shown.
 
+**Tasks**
+- [x] Backend task B-5 (Q-M7): primitive response fields are `required` in the contract; client regenerated; AC-M000-3 now expects `number`
+- [x] Dashboard view + tests (`src/features/dashboard/DashboardView.tsx`, `test/dashboard/*`): totals, pending, freshness line, review pill, category bars, top 5 merchants, month switcher
+- [x] Home wiring: two `GET /summary` queries (`groupBy=category`, `groupBy=merchant`), pull to refresh; the phone's own sync problem bar stays on top when sync is broken
+- [ ] Device check: the numbers match the web / Swagger `GET /summary` for this month and last month
+
 ---
 
 ### SPEC-M052 — Transactions list + filters
@@ -951,6 +957,11 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-12-02 | M050 | App lock: on open nothing of the app is rendered until unlocked; a lock after 5 min away covers the app (the open screen is kept). Fingerprint / face with the phone's PIN, pattern or password as fallback | R-M050-3; keeps navigation state across a re-lock | Claude |
 | 2026-12-02 | M050 | Preferences (theme, app lock, lock prompt answered) are saved in `expo-secure-store` (`hishaab.prefs.v1`) | Already a dependency; no new storage library | Claude |
 | 2026-12-02 | M050 | Sync home moved from `/` to `/sync` (More → Sync status); Home shows the sync freshness bar until the dashboard (M051). The tab layout sends you to sign-in or to unfinished setup | HLD §6.3 navigation | Claude |
+| 2026-12-02 | M051 | B-5 / Q-M7: required = primitive fields of response-only records (money totals and counts). Reference fields (dates, lists, objects, enums) stay optional because they can be null; marking them needs a per-field look and is done when a screen needs it | Exactly true for every primitive; no guessing about nullable fields | Ayan (fix backend) / Claude (scope) |
+| 2026-12-02 | M051 | The dashboard uses only `GET /summary` (two calls: `groupBy=category`, `groupBy=merchant`). Review count, last scan and mode come from the same response, so `GET /review/count` and `GET /scan-runs/latest` are not called | One source of truth per screen; fewer calls | Claude |
+| 2026-12-02 | M051 | No chart library (HLD O-05): category and merchant bars are plain Views; a bar's width is its share of the largest group, and only the server's amounts are printed | No new dependency; nothing a chart could misread. Revisit if a trend chart is wanted | Claude |
+| 2026-12-02 | M051 | Tapping a category or merchant opens Transactions with `categoryId` / `merchantId` and the month's `from` / `to` as route params; SPEC-M052 reads them | R-M051-5 | Claude |
+| 2026-12-02 | M051 | An optional field in the generated types (`x?: T`) arrives as JSON `null` at runtime, because the backend writes every field. App code tests absence with `== null` / `??`, never `=== undefined`; tests use `null` fixtures for such fields | Found by checking the dashboard against the live backend: a `null` scan time and a `null` category key | Claude |
 | | | | | |
 
 ---
@@ -967,7 +978,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | Q-M4 | Confirm: upload reminders, balance alerts, failed payments and amount-bearing statements from ticked senders (backend ignores most of them) | M021 | ~~Ayan~~ **Answered 2026-11-28: yes, upload them** |
 | Q-M5 | `minSdk` (suggest Android 10 / API 29). Must be **≥ 26**: sync-core uses `java.time`; the React Native default is 24 | M002 | Ayan |
 | Q-M6 | Add "upload this one anyway" for a dropped message (with a permanent-upload warning)? | M021, M023 | ~~Ayan~~ **Answered 2026-12-02: yes** (see R-M021-8) |
-| Q-M7 | The backend contract marks almost no response field `required` (56 of 62 schemas have no `required` list), so every generated field is optional (`Summary.spentPaise: number \| undefined`). Fix on the backend (task B-5) before the screens (M051+)? | M051+ | Ayan |
+| Q-M7 | The backend contract marks almost no response field `required` (56 of 62 schemas have no `required` list), so every generated field is optional (`Summary.spentPaise: number \| undefined`). Fix on the backend (task B-5) before the screens (M051+)? | M051+ | ~~Ayan~~ **Answered 2026-12-02: fix the backend contract (B-5 done)** |
 | Q-M8 | Approve `jest-expo` (Expo's Jest preset) for the mobile component tests from M010 on? It is how Jest runs in an Expo app, but it is not named in §2.2 | M010 | ~~Ayan~~ **Answered 2026-11-28: yes** |
 | Q-M9 | R-M021-6 as written ("no DROP vector is TRANSACTION…") cannot hold for sender drops: a debit SMS from an unticked bank or a personal number is a backend TRANSACTION, but you chose not to upload it. The tests apply the invariant to **content** drops (OTP, PROMO, NO_MONEY) only. Agree to reword R-M021-6 that way? | M021 | ~~Ayan~~ **Answered 2026-11-28: yes; R-M021-6 reworded** |
 
@@ -979,4 +990,4 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | B-2 | *(optional)* Push data payload `{screen: "review"}` (gap G3) | M040 |
 | B-3 | *(optional)* `PATCH /devices/me` accepts the phone's status (state, last error, permission lost), so the web can show phone health (gap G4) | M057 |
 | B-4 | Set `HISHAAB_FIREBASE_CREDENTIALS` on the server | M040 |
-| B-5 | Mark non-null response record components `required` in `openapi.json` (Q-M7) | M051 |
+| B-5 | Mark non-null response record components `required` in `openapi.json` (Q-M7) | M051 — **done 2026-12-02**: `OpenApiConfig.requirePrimitives` marks every primitive component of a response-only record schema `required` (Jackson writes every component; a primitive is never null). Reference fields stay optional (they can be null); request schemas unchanged. Tested in `OpenApiContractIT.B_5_*` |

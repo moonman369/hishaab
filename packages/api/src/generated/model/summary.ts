@@ -20,16 +20,16 @@ import type { SummarySourceMode } from './summarySourceMode';
 export interface Summary {
   from?: string;
   groups?: SummaryGroup[];
-  investedPaise?: number;
+  investedPaise: number;
   lastScanAt?: string;
   lastSyncAt?: string;
   mail?: SummaryMail;
-  openReviewCount?: number;
-  pendingCount?: number;
-  pendingPaise?: number;
-  receivedPaise?: number;
-  refundsPaise?: number;
+  openReviewCount: number;
+  pendingCount: number;
+  pendingPaise: number;
+  receivedPaise: number;
+  refundsPaise: number;
   sourceMode?: SummarySourceMode;
-  spentPaise?: number;
+  spentPaise: number;
   to?: string;
 }

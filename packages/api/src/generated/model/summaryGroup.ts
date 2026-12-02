@@ -15,8 +15,8 @@
  */
 
 export interface SummaryGroup {
-  count?: number;
+  count: number;
   key?: string;
   label?: string;
-  spentPaise?: number;
+  spentPaise: number;
 }

@@ -18,6 +18,6 @@ import type { ScanInstalments } from './scanInstalments';
 export interface ScanInvestments {
   confirmed?: ScanInstalments;
   missed?: ScanInstalments;
-  missedOpen?: number;
+  missedOpen: number;
   upcoming?: ScanInstalments;
 }

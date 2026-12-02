@@ -91,8 +91,8 @@ describe('SPEC-M000 generated API client', () => {
   it('AC-M000-3 a TS file using a removed field fails tsc', { timeout: 240_000 }, async () => {
     const usage = [
       "import type { Summary } from './src';",
-      // Optional today: the contract marks almost no response field required (spec §7.1 Q-M7).
-      'export const pending = (s: Summary): number | undefined => s.pendingCount;',
+      // Required since task B-5 (Q-M7): primitive response fields are `number`, never `undefined`.
+      'export const pending = (s: Summary): number => s.pendingCount;',
       '',
     ].join('\n');
     const good = await tscAgainst(join(work, 'good'), DEFAULT_INPUT, usage);

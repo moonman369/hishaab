@@ -17,7 +17,7 @@ import type { MerchantViewType } from './merchantViewType';
 
 export interface MerchantView {
   aliases?: string[];
-  alwaysAsk?: boolean;
+  alwaysAsk: boolean;
   id?: string;
   name?: string;
   type?: MerchantViewType;

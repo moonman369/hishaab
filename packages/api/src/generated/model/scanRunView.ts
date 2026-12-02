@@ -20,21 +20,21 @@ import type { ScanRunViewTrigger } from './scanRunViewTrigger';
 import type { ScanStep } from './scanStep';
 
 export interface ScanRunView {
-  emailsIn?: number;
-  errors?: number;
+  emailsIn: number;
+  errors: number;
   finishedAt?: string;
   id?: string;
   mailStatus?: string;
   report?: ScanReport;
-  reviewOpened?: number;
-  smsIn?: number;
+  reviewOpened: number;
+  smsIn: number;
   sourceMode?: ScanRunViewSourceMode;
   startedAt?: string;
   status?: ScanRunViewStatus;
   steps?: ScanStep[];
   trigger?: ScanRunViewTrigger;
-  txnsCreated?: number;
-  txnsMerged?: number;
+  txnsCreated: number;
+  txnsMerged: number;
   windowFrom?: string;
   windowTo?: string;
 }

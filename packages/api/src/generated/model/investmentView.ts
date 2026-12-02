@@ -19,12 +19,12 @@ import type { InvestmentViewType } from './investmentViewType';
 
 export interface InvestmentView {
   accountId?: string;
-  active?: boolean;
-  amountPaise?: number;
+  active: boolean;
+  amountPaise: number;
   createdAt?: string;
   endDate?: string;
   frequency?: InvestmentViewFrequency;
-  graceDays?: number;
+  graceDays: number;
   id?: string;
   intervalN?: number;
   lastStatus?: InvestmentViewLastStatus;

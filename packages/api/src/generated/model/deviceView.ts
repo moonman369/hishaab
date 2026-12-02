@@ -19,6 +19,6 @@ export interface DeviceView {
   id?: string;
   lastSyncAt?: string;
   name?: string;
-  pushEnabled?: boolean;
+  pushEnabled: boolean;
   revokedAt?: string;
 }

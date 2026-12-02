@@ -16,7 +16,7 @@
 import type { TransactionCategoryRef } from './transactionCategoryRef';
 
 export interface TransactionPart {
-  amountPaise?: number;
+  amountPaise: number;
   category?: TransactionCategoryRef;
   id?: string;
   note?: string;

@@ -15,6 +15,6 @@
  */
 
 export interface ScanInstalments {
-  count?: number;
-  paise?: number;
+  count: number;
+  paise: number;
 }

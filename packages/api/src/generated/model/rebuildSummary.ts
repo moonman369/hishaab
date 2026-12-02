@@ -15,9 +15,9 @@
  */
 
 export interface RebuildSummary {
-  errors?: number;
-  messagesProcessed?: number;
-  orphans?: number;
-  transactionsAfter?: number;
-  transactionsBefore?: number;
+  errors: number;
+  messagesProcessed: number;
+  orphans: number;
+  transactionsAfter: number;
+  transactionsBefore: number;
 }

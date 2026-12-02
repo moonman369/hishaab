@@ -17,7 +17,7 @@ import type { InvestmentInstalmentViewStatus } from './investmentInstalmentViewS
 
 export interface InvestmentInstalmentView {
   dueDate?: string;
-  expectedPaise?: number;
+  expectedPaise: number;
   id?: string;
   investmentId?: string;
   investmentName?: string;

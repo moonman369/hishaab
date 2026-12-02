@@ -21,16 +21,16 @@ import type { ScanReportMode } from './scanReportMode';
 export interface ScanReport {
   balances?: ScanBalances;
   day?: string;
-  emailsIn?: number;
-  errors?: number;
+  emailsIn: number;
+  errors: number;
   investments?: ScanInvestments;
   mailLastFetchAt?: string;
   mailStatus?: ScanReportMailStatus;
   mode?: ScanReportMode;
-  openReviewCount?: number;
-  reviewOpened?: number;
-  smsIn?: number;
-  spentPaise?: number;
-  txnsCreated?: number;
-  txnsMerged?: number;
+  openReviewCount: number;
+  reviewOpened: number;
+  smsIn: number;
+  spentPaise: number;
+  txnsCreated: number;
+  txnsMerged: number;
 }
