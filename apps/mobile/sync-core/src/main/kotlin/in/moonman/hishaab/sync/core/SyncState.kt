@@ -1,6 +1,7 @@
 package `in`.moonman.hishaab.sync.core
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -30,6 +31,8 @@ data class RunCounts(
     val duplicate: Int = 0,
     val rejected: Int = 0,
     val batches: Int = 0,
+    /** Batches sent so far in this run (progress for the backfill screen, SPEC-M030 step 7). */
+    val batchesDone: Int = 0,
 )
 
 /** A message the server rejected. Never holds the body (R-M022-6). */
@@ -52,16 +55,23 @@ data class SyncState(
     val rulesVersionAtLastSuccess: Int? = null,
     /** Middle parts you ticked in setup (SPEC-M030). Empty = upload nothing (R-M021-2). */
     val tickedSenders: Set<String> = emptySet(),
+    /**
+     * Ticked senders at the last fully successful run. A sender ticked since then makes the next run re-read the
+     * backfill window once (decision 2026-12-02), so its older messages are not missed. Null = unknown: re-read once.
+     */
+    val tickedAtLastSuccess: Set<String>? = null,
     /** Last 50, oldest first. */
     val rejected: List<RejectedItem> = emptyList(),
     /** Last schedule read from the server, used when the server cannot be reached. */
     val scanCron: String? = null,
     val scanZone: String? = null,
+    /** Messages you uploaded although the filter dropped them (Q-M6). Last 50, oldest first; no bodies. */
+    val forcedUploads: List<ForcedUploadRecord> = emptyList(),
 ) {
     /** Never print sender lists (H-3). */
     override fun toString(): String =
         "SyncState(phase=$phase, lastRunAtMs=$lastRunAtMs, lastSuccessAtMs=$lastSuccessAtMs, nextRunAtMs=$nextRunAtMs, " +
-            "lastError=$lastError, lastRun=$lastRun, scannedThroughMs=$scannedThroughMs, ticked=${tickedSenders.size}, rejected=${rejected.size})"
+            "lastError=$lastError, lastRun=$lastRun, scannedThroughMs=$scannedThroughMs, ticked=${tickedSenders.size}, rejected=${rejected.size}, forced=${forcedUploads.size})"
 
     companion object {
         const val MAX_REJECTED: Int = 50
@@ -81,6 +91,7 @@ object SyncStateCodec {
         putNullable("scannedThroughMs", s.scannedThroughMs)
         put("rulesVersionAtLastSuccess", s.rulesVersionAtLastSuccess?.let(::JsonPrimitive) ?: JsonNull)
         put("tickedSenders", buildJsonArray { s.tickedSenders.sorted().forEach { add(JsonPrimitive(it)) } })
+        put("tickedAtLastSuccess", s.tickedAtLastSuccess?.let { set -> buildJsonArray { set.sorted().forEach { add(JsonPrimitive(it)) } } } ?: JsonNull)
         put("rejected", buildJsonArray {
             s.rejected.forEach { r ->
                 add(buildJsonObject { put("id", r.id); put("sender", r.sender); put("receivedAtMs", r.receivedAtMs); put("reason", r.reason) })
@@ -88,6 +99,11 @@ object SyncStateCodec {
         })
         put("scanCron", s.scanCron?.let(::JsonPrimitive) ?: JsonNull)
         put("scanZone", s.scanZone?.let(::JsonPrimitive) ?: JsonNull)
+        put("forcedUploads", buildJsonArray {
+            s.forcedUploads.forEach { f ->
+                add(buildJsonObject { put("id", f.id); put("sender", f.sender); put("receivedAtMs", f.receivedAtMs); put("reason", f.reason.name); put("atMs", f.atMs) })
+            }
+        })
     }.toString()
 
     fun decode(text: String?): SyncState {
@@ -104,12 +120,18 @@ object SyncStateCodec {
                 scannedThroughMs = o.lng("scannedThroughMs"),
                 rulesVersionAtLastSuccess = (o["rulesVersionAtLastSuccess"] as? JsonPrimitive)?.intOrNull,
                 tickedSenders = o["tickedSenders"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet().orEmpty(),
+                tickedAtLastSuccess = (o["tickedAtLastSuccess"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet(),
                 rejected = o["rejected"]?.jsonArray?.map {
                     val r = it.jsonObject
                     RejectedItem(r.getValue("id").jsonPrimitive.content, r.getValue("sender").jsonPrimitive.content, r.getValue("receivedAtMs").jsonPrimitive.long, r.getValue("reason").jsonPrimitive.content)
                 }.orEmpty(),
                 scanCron = o.str("scanCron"),
                 scanZone = o.str("scanZone"),
+                forcedUploads = o["forcedUploads"]?.jsonArray?.mapNotNull {
+                    val f = it.jsonObject
+                    val reason = DropReason.entries.firstOrNull { r -> r.name == f["reason"]?.jsonPrimitive?.content } ?: return@mapNotNull null
+                    ForcedUploadRecord(f.getValue("id").jsonPrimitive.content, f.getValue("sender").jsonPrimitive.content, f.getValue("receivedAtMs").jsonPrimitive.long, reason, f.getValue("atMs").jsonPrimitive.long)
+                }.orEmpty(),
             )
         } catch (e: RuntimeException) {
             SyncState()
@@ -124,6 +146,7 @@ object SyncStateCodec {
         put("duplicate", c.duplicate)
         put("rejected", c.rejected)
         put("batches", c.batches)
+        put("batchesDone", c.batchesDone)
     }
 
     private fun countsOf(o: JsonObject) = RunCounts(
@@ -136,6 +159,7 @@ object SyncStateCodec {
         duplicate = o.getValue("duplicate").jsonPrimitive.int,
         rejected = o.getValue("rejected").jsonPrimitive.int,
         batches = o.getValue("batches").jsonPrimitive.int,
+        batchesDone = (o["batchesDone"] as? JsonPrimitive)?.intOrNull ?: 0,
     )
 
     private fun kotlinx.serialization.json.JsonObjectBuilder.putNullable(key: String, v: Long?) {

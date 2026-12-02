@@ -5,7 +5,7 @@ import { Session } from './session';
 import { type KeyValueStore, TokenStore } from './tokens';
 
 /** expo-secure-store: Android Keystore-backed (H-5). */
-const secureStore: KeyValueStore = {
+export const secureStore: KeyValueStore = {
   get: (key) => SecureStore.getItemAsync(key),
   set: (key, value) => SecureStore.setItemAsync(key, value),
   delete: (key) => SecureStore.deleteItemAsync(key),

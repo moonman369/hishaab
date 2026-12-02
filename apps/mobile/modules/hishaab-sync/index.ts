@@ -1,1 +1,1 @@
-export { default as HishaabSync } from './src/index';
+export * from './src/index';

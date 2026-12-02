@@ -184,8 +184,8 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 2 Sync | SPEC-M020 | Sync core (id, sender, read window, batches, next run) | M002 | DONE (laptop tests; first device build comes with M002) |
 | | SPEC-M021 | **Upload filter** (on-phone message filter) | M020 | DONE (approved by Ayan 2026-11-28; device run of the vectors pending with the first build) |
 | | SPEC-M022 | Sync worker (inbox, upload, WorkManager, status) | M020, M021 | IN PROGRESS (run logic + device API laptop-tested; Android classes compile (EAS build 28db7642); device checks need the M023 bridge) |
-| | SPEC-M023 | Bridge + Sync home screen | M010, M022 | TODO |
-| 3 Setup | SPEC-M030 | Setup flow (register, permissions, sender picker, battery, backfill) | M023 | TODO |
+| | SPEC-M023 | Bridge + Sync home screen | M010, M022 | IN PROGRESS (bridge + Sync home + dropped/rejected lists done and tested; compiles in EAS build c53aea1e, no warnings; AC-M023-4 device check needs SPEC-M030) |
+| 3 Setup | SPEC-M030 | Setup flow (register, permissions, sender picker, battery, backfill) | M023 | IN PROGRESS (seven screens + resume + tests done; device checks AC-M030-4/5 pending) |
 | 4 Push | SPEC-M040 | Push notifications | M030 | TODO |
 | 5 Screens | SPEC-M050 | App shell, tabs, theme, app lock | M010 | TODO |
 | | SPEC-M051 | Dashboard | M050 | TODO |
@@ -263,15 +263,17 @@ A device token gets 403 on everything else and 401 once revoked.
 ```ts
 configure(opts: { apiBase: string; deviceToken: string; deviceId: string }): Promise<void>
 isConfigured(): Promise<boolean>
+checkDevice(): Promise<{ backfillDays; senderAllowlist; cursorMs }> // GET /device/config from Kotlin; 401 → clears the device, throws DEVICE_REVOKED
 clearDevice(): Promise<void>                                   // after "Remove this phone" or a 401
 checkPermissions(): Promise<{ sms: PermState; notifications: PermState; batteryExempt: boolean }>
 requestSmsPermission(): Promise<PermState>                     // 'granted' | 'denied' | 'blocked'
+requestNotificationPermission(): Promise<PermState>            // POST_NOTIFICATIONS (Android 13+)
 openBatterySettings(): Promise<void>
 openAppSettings(): Promise<void>
 listSenders(days: number): Promise<SenderSummary[]>             // {middlePart, rawSenders[], count, lastAtMs, sample}
 getTickedSenders(): Promise<string[]>
 setTickedSenders(middleParts: string[]): Promise<void>
-previewUpload(days: number): Promise<FilterPreview>             // counts per decision/reason, no upload
+previewUpload(days: number, tickedSenders?: string[]): Promise<FilterPreview> // counts per decision/reason, no upload; tickedSenders = an unsaved selection (SPEC-M030 step 4)
 syncNow(): Promise<void>                                        // enqueues a run; progress via events
 ensureScheduled(): Promise<{ nextRunAtMs: number }>
 getStatus(): Promise<SyncStatus>
@@ -282,7 +284,7 @@ googleIdToken(webClientId: string): Promise<{ idToken: string }> // errors: CANC
 addStatusListener(cb: (s: SyncStatus) => void): Subscription
 ```
 
-`SyncStatus = { state: 'NEEDS_SETUP'|'IDLE'|'RUNNING'|'RETRYING'|'FAILED', lastRunAtMs, lastSuccessAtMs, nextRunAtMs, lastError?: {code, at}, lastRun?: RunCounts, filterVersion }` and `RunCounts = { read, dropped: Record<DropReason, number>, uploaded, accepted, duplicate, rejected, batches }`.
+`SyncStatus = { state: 'NEEDS_SETUP'|'IDLE'|'RUNNING'|'RETRYING'|'FAILED', lastRunAtMs, lastSuccessAtMs, nextRunAtMs, lastError?: {code, at}, lastRun?: RunCounts, filterVersion }` and `RunCounts = { read, dropped: Record<DropReason, number>, uploaded, accepted, duplicate, rejected, batches, batchesDone }` (`batchesDone` is saved after every batch while `RUNNING`, for the backfill progress).
 
 ---
 
@@ -512,7 +514,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - R-M021-5 The shared vectors (§4.3) cover at least: pure OTP; OTP with amount but no completed action; debit SMS with an OTP-warning footer (UPLOAD); UPI debit; UPI credit; card spend; credit-card bill paid; fund-house allotment; SIP reminder; failed/declined debit; balance-only alert; promotion; promotion that also reports a credit (UPLOAD); bank notice with no amount (DROP `NO_MONEY`); personal phone number (DROP `NOT_A_SENDER_ID`); unticked bank sender; body with NUL; CRLF line endings; Hindi/mixed-script promo. At least 2 variants per UPLOAD shape (amount formats, spacing, case).
 - R-M021-6 **Safety invariant** (checked by both sides of the vectors, task B-1): no vector dropped for its **content** (`OTP`, `PROMO`, `NO_MONEY`) has `backendClass` `TRANSACTION`, `INVESTMENT_CONFIRMATION` or `FAILED_TXN`. Sender and shape drops (`NOT_A_SENDER_ID`, `NOT_TICKED`, `NOT_ON_SERVER_ALLOWLIST`, `INVALID`) may carry any class: they are your choice or a server limit (reworded 2026-11-28, Q-M9). The phone also enforces it for every message, not only the vectors (§6).
 - R-M021-7 Dropped messages are never uploaded automatically later. They are listed **on the phone only** (`getDropped`) with sender, date, reason and a short sample, so you can spot a wrong drop.
-- R-M021-8 A wrong drop is fixed by changing the rules (new version + vector), never by a hidden toggle. *(Optional "upload this one anyway" with a permanent-upload warning: open question Q-M6.)*
+- R-M021-8 A wrong drop is fixed by changing the rules (new version + vector), never by a hidden toggle. **Q-M6 (answered yes, 2026-12-02):** the dropped list offers "Upload this one anyway" per message, after a confirmation that says the upload is stored forever. It is a one-off: the filter is unchanged and the message is dropped again on the next run. Allowed only for a message evaluated in a fully successful run (phase `IDLE`, date ≤ `scannedThroughMs`, so the server cursor cannot pass an un-uploaded message, H-10), and never for `INVALID` / `NOT_ON_SERVER_ALLOWLIST` (the server would reject them). Each forced upload is recorded on the phone (last 50, no body).
 
 **Acceptance criteria**
 - AC-M021-1 Every vector in `sms-filter-vectors.json` gives its `expectedDecision` and `expectedReason`.
@@ -623,8 +625,9 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - AC-M023-4 **(device)** Tapping Sync now changes the chip to Running, then Idle with new counts.
 
 **Tasks**
-- [ ] Bridge functions + TS types + mock for tests
-- [ ] Sync home screen + tests
+- [x] Bridge functions + TS types + mock for tests (all §4.7 functions plus `getDeviceId`, `uploadDroppedAnyway`, `getForcedUploads`; JSON shapes in sync-core `BridgeMaps`, JVM-tested)
+- [x] Sync home screen + tests (`src/features/sync/*`, `app/index.tsx`, `app/sync/dropped.tsx`, `app/sync/rejected.tsx`; `test/sync/*`)
+- [ ] Device check AC-M023-4 (needs SPEC-M030 setup to register the phone)
 
 ---
 
@@ -644,8 +647,8 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 7. **Backfill:** `syncNow()` with live progress (batches done / total), then the result counts and a link to Sync home.
 
 **Rules**
-- R-M030-1 Nothing is uploaded before step 4 is confirmed (H-2).
-- R-M030-2 Ticked senders are stored on the phone (`setTickedSenders`). Changing them later (Settings → Senders) shows the same preview first. *(Also writing them to the server's `senders.allowlist`: open question Q-M2; today the backend keeps `["*"]` by Ayan's choice, backend Q-8.)*
+- R-M030-1 Nothing is uploaded before step 4 is confirmed (H-2). The step-3 selection is kept in the setup progress only and previewed with `previewUpload(days, selection)`; it is saved (`setTickedSenders`) only on "Upload these". A sync run with no saved senders stops as `NEEDS_SETUP` (`NO_SENDERS_TICKED`) **before reading the inbox**, so it cannot move the read window (decision 2026-12-02).
+- R-M030-2 Ticked senders are stored on the phone (`setTickedSenders`) **and written to the server's `senders.allowlist`** (Q-M2, answered yes): "Upload these" first saves the server list (`PATCH /settings`, which **replaces** it, e.g. `["*"]` → `["AXISBK","SBIINB"]`), and only if that succeeds saves them on the phone; a failure stops on step 4 with its code and nothing is uploaded. Changing them later (re-running setup, or Settings → Senders) shows the same preview first. A newly ticked sender makes the next run re-read the backfill window once (decision 2026-12-02).
 - R-M030-3 The sender list and samples never leave the phone.
 - R-M030-4 Losing the SMS permission later (revoked in system settings) → state `NEEDS_SETUP`, banner on Sync home, step 2 reopens.
 - R-M030-5 Setup can be re-run any time from Settings; it never re-registers the phone unless the device was revoked.
@@ -658,9 +661,10 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - AC-M030-5 **(device)** Revoking SMS permission in system settings → the next app open shows the permission banner.
 
 **Tasks**
-- [ ] Seven screens + resume state + tests
-- [ ] Maker-specific battery guidance (after Q-M1)
+- [x] Seven screens + resume state + tests (`src/features/setup/*`, `app/setup.tsx`, redirect in `app/index.tsx`; `test/setup/*`; sync-core `SyncRunTest` R_M030_*)
+- [x] Maker-specific battery guidance (after Q-M1): OnePlus / OPPO / realme (ColorOS family), Xiaomi, Samsung, vivo (`battery.ts`)
 - [ ] Device checks AC-M030-4, AC-M030-5 → **Milestone 1**
+  - 2026-12-02, OnePlus Nord CE 4 / Android 16, local backend: setup ran end to end and the backfill uploaded 126 SMS dated 2 Nov – 1 Dec (102 parsed, 17 classified, 7 ignored). Server allowlist replaced by the 11 ticked senders (Q-M2). Transactions: Axis savings 84, Axis credit card 13. **SBI: 0 transactions**: only 4 SBI messages in the window (3 balance-only, 1 classified). Still to confirm: Sync home shows 0 rejected; SBI transactions (needs an SBI debit/credit SMS in the window); AC-M030-5.
 
 ---
 
@@ -916,6 +920,21 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-11-28 | M010 | The Google **web client id** is in `eas.json` (all profiles) and in the gitignored `apps/mobile/.env` for the local dev server. Copied from the root `.env` key `HISHAAB_GOOGLE_WEB_CLIENT_ID`; the client secret was not read | Public identifier, inside the APK anyway (GOOGLE-SIGN-IN.md: only the secret and keystore are private). A dev build loads its JS from Metro, which reads `.env`, not `eas.json` | Claude |
 | 2026-11-28 | M002 | EAS profiles extend a `base` profile pinning `node: 24.13.0` and `pnpm: 11.17.0` | The first EAS build failed in Install dependencies: the root `engines.node >= 24` (strict) vs the builder's default Node 22 | Claude |
 | 2026-11-28 | M002 | The bridge entry class is `moonman.hishaab.sync.HishaabSyncModule` (not under `in.moonman.hishaab.sync` as in §2.3); every other Kotlin package keeps `in.moonman.hishaab…`. The app id stays `in.moonman.hishaab` | Expo autolinking writes the module class name verbatim into generated Kotlin (`ExpoModulesPackageList.kt`) without escaping keywords, so `in.` failed the third EAS build. Prebuild does escape the app's own package (writes it with backticks around `in`), so only this class had to move | Claude |
+| 2026-12-02 | M023 | "Upload this one anyway" (Q-M6): one message at a time, after a "stored forever" confirmation; only when phase is `IDLE` and the message date ≤ `scannedThroughMs`; never for `INVALID` / `NOT_ON_SERVER_ALLOWLIST`; records kept on the phone (`ForcedUpload`, sync-core, JVM-tested) | An out-of-order single upload moves the server cursor; limiting it to already-covered messages keeps H-10. Rejected-by-design drops would only produce a rejection | Ayan (yes) / Claude (limits) |
+| 2026-12-02 | M023 | Sample masking (R-M023-3): whitespace collapsed, first 60 characters, every digit after the first two in the sample replaced by `•` | One rule for the dropped list, the sender picker and the preview; account numbers, codes and amounts are unreadable at a glance | Claude |
+| 2026-12-02 | M023 | Sender list order: suggested (bank / fund house look) first, then by count, then newest. `suggested` is computed in sync-core (`AXIS…`, `SBI…`, contains `MF`/`AMC`/`CAMS`/`KFIN`) and never ticks anything | SPEC-M030 step 3 needs it; tested on the JVM | Claude |
+| 2026-12-02 | M023 | Previews and the dropped list use the server allowlist `["*"]` (today's backend value); a real run uses the live `/device/config` allowlist | A stricter live allowlist can only drop more, never upload more | Claude |
+| 2026-12-02 | M023 | Sync home shows the code of a failed bridge action ("Last action failed: CODE"), not only failures to read status | R-M023-4, H-13 | Claude |
+| 2026-12-02 | M023 | Sync home is the signed-in home; the M002 bring-up checks moved to a Diagnostics screen; `/setup` is a placeholder until SPEC-M030 | Milestone 1 has Sync home as its only main screen | Claude |
+| 2026-12-02 | M023 | `configure` accepts only an `https://` API base (or `http://localhost` / `127.0.0.1` in development) and an `hdt_` token, and moves `NEEDS_SETUP` to `IDLE`; `clearDevice` records `DEVICE_REMOVED` | R-M002-1; the banner can tell "removed" from "never set up" | Claude |
+| 2026-12-02 | M023 | Regexes in sync-core and `filter-rules.json` must also compile on Android (ICU): no bare `{` / `}` except quantifiers. Enforced by `AndroidRegexCompatTest` | Found on the device: an unescaped `}}` in `FRAGMENT_REF` passed every JVM test but made every bridge call that loads the rules fail with `ERR_UNEXPECTED` | Claude |
+| 2026-12-02 | M030 | A sync run with no ticked senders stops as `NEEDS_SETUP` / `NO_SENDERS_TICKED` before reading the inbox and leaves `scannedThroughMs` unchanged (was: read, drop everything as `NOT_TICKED`, and move the window) | Found while planning setup: the daily run scheduled by `configure()` could run before step 4, move the window to "now", and the backfill would then read only 48 h, missing the month | Ayan (yes) / Claude |
+| 2026-12-02 | M030 | A sender ticked since the last fully successful run makes the next run re-read the backfill window once (`SyncState.tickedAtLastSuccess`, like a rules-version change). Null (state saved before this) = re-read once | Otherwise a sender added later only uploads its last ~48 h. Messages still pass the filter; re-sent ones come back as duplicates | Ayan (yes) / Claude |
+| 2026-12-02 | M030 | Q-M2: "Upload these" replaces the server `senders.allowlist` with exactly the ticked senders, before saving them on the phone; a failed save blocks the step | Second safety layer on the server; one list for all phones, so this phone's selection is the list | Ayan (yes) |
+| 2026-12-02 | M030 | Setup progress (`hishaab.setup.v1`: step + unsaved selection) is kept in `expo-secure-store`; the app opens setup until it is `done`. Resume never goes past a fact that is no longer true (not registered → 1, SMS off → 2, no saved senders → 3); a finished setup re-run starts at step 3 | AC-M030-3, R-M030-4, R-M030-5 | Claude |
+| 2026-12-02 | M030 | Step 1 checks the registration with a new bridge call `checkDevice()` (`GET /device/config` from Kotlin, returns only non-secret fields); `DEVICE_REVOKED` → register again; any other error stops setup with its code | The device token stays in Kotlin (H-5); the backfill days come from the server | Claude |
+| 2026-12-02 | M030 | Backfill progress: the run saves its state after every successful batch (`RunCounts.batchesDone`, phase still `RUNNING`); step 7 only counts the run whose `lastRunAtMs` is after it pressed start | SPEC-M030 step 7 "batches done / total"; the read window still moves only at the end (H-10) | Claude |
+| 2026-12-02 | M030 | New bridge call `requestNotificationPermission()` and `POST_NOTIFICATIONS` in the module manifest | Step 6 (Android 13+); needed again by SPEC-M040 | Claude |
 | | | | | |
 
 ---
@@ -926,12 +945,12 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 
 | # | Question | Blocks | Owner |
 |---|---|---|---|
-| Q-M1 | Phone make, model and Android version | M030 battery steps, `minSdk` | Ayan |
-| Q-M2 | Also write ticked senders to the server's `senders.allowlist` (second safety layer, survives reinstall), or keep it phone-only as decided in backend Q-8? | M030 | Ayan |
+| Q-M1 | Phone make, model and Android version | M030 battery steps, `minSdk` | ~~Ayan~~ **Answered 2026-12-02: OnePlus Nord CE 4, Android 16** |
+| Q-M2 | Also write ticked senders to the server's `senders.allowlist` (second safety layer, survives reinstall), or keep it phone-only as decided in backend Q-8? | M030 | ~~Ayan~~ **Answered 2026-12-02: yes** (see R-M030-2) |
 | Q-M3 | Biometric app lock: on by default? | M050 | Ayan |
 | Q-M4 | Confirm: upload reminders, balance alerts, failed payments and amount-bearing statements from ticked senders (backend ignores most of them) | M021 | ~~Ayan~~ **Answered 2026-11-28: yes, upload them** |
 | Q-M5 | `minSdk` (suggest Android 10 / API 29). Must be **≥ 26**: sync-core uses `java.time`; the React Native default is 24 | M002 | Ayan |
-| Q-M6 | Add "upload this one anyway" for a dropped message (with a permanent-upload warning)? | M021, M023 | Ayan |
+| Q-M6 | Add "upload this one anyway" for a dropped message (with a permanent-upload warning)? | M021, M023 | ~~Ayan~~ **Answered 2026-12-02: yes** (see R-M021-8) |
 | Q-M7 | The backend contract marks almost no response field `required` (56 of 62 schemas have no `required` list), so every generated field is optional (`Summary.spentPaise: number \| undefined`). Fix on the backend (task B-5) before the screens (M051+)? | M051+ | Ayan |
 | Q-M8 | Approve `jest-expo` (Expo's Jest preset) for the mobile component tests from M010 on? It is how Jest runs in an Expo app, but it is not named in §2.2 | M010 | ~~Ayan~~ **Answered 2026-11-28: yes** |
 | Q-M9 | R-M021-6 as written ("no DROP vector is TRANSACTION…") cannot hold for sender drops: a debit SMS from an unticked bank or a personal number is a backend TRANSACTION, but you chose not to upload it. The tests apply the invariant to **content** drops (OTP, PROMO, NO_MONEY) only. Agree to reword R-M021-6 that way? | M021 | ~~Ayan~~ **Answered 2026-11-28: yes; R-M021-6 reworded** |

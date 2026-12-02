@@ -87,6 +87,9 @@ class SyncRun(
         // 2. Configured and allowed to read SMS?
         if (api == null) return needsSetup(s, now, "NOT_CONFIGURED")
         if (!smsPermission) return needsSetup(s, now, "SMS_PERMISSION_MISSING")
+        // R-M030-1: no ticked sender = setup not finished. Stop before reading, so the window does not move
+        // and the backfill after setup still reads the whole month (decision 2026-12-02).
+        if (s.tickedSenders.isEmpty()) return needsSetup(s, now, "NO_SENDERS_TICKED")
 
         // 3. Server config.
         val config = when (val r = api.config()) {
@@ -103,7 +106,8 @@ class SyncRun(
             serverCursorMs = config.cursorMs,
             scannedThroughMs = s.scannedThroughMs,
             backfillDays = config.backfillDays,
-            rulesChangedSinceLastRun = s.rulesVersionAtLastSuccess != rules.version,
+            // A rules change or a newly ticked sender can allow older messages: re-read the backfill window once.
+            rulesChangedSinceLastRun = s.rulesVersionAtLastSuccess != rules.version || sendersAdded(s),
         )
         val messages = try {
             inbox.read(windowStart)
@@ -140,9 +144,11 @@ class SyncRun(
                         val m = byId[rej.id]
                         RejectedItem(rej.id, m?.sender ?: "", m?.receivedAtMs ?: 0L, rej.reason)
                     }).takeLast(SyncState.MAX_REJECTED)
+                    counts = counts.copy(batchesDone = index + 1)
                     s = s.copy(rejected = rejected, lastRun = counts)
                     // HASH_MISMATCH means an id bug on the phone: loud, stop the run (SPEC §4.6).
                     if (result.rejected.any { it.reason == "HASH_MISMATCH" }) return failed(s, now, "HASH_MISMATCH")
+                    store.save(s) // progress (still RUNNING); the window only moves at the end
                 }
                 ApiResult.Unauthorized -> return revoked(s.copy(lastRun = counts), now, onDeviceRevoked)
                 is ApiResult.Retryable -> {
@@ -163,9 +169,13 @@ class SyncRun(
             lastRun = counts,
             scannedThroughMs = scannedThrough,
             rulesVersionAtLastSuccess = rules.version,
+            tickedAtLastSuccess = s.tickedSenders,
         )
         return done(s, now)
     }
+
+    private fun sendersAdded(s: SyncState): Boolean =
+        s.tickedAtLastSuccess?.containsAll(s.tickedSenders) != true
 
     private fun needsSetup(s: SyncState, now: Long, code: String): RunResult =
         done(s.copy(phase = SyncPhase.NEEDS_SETUP, lastError = SyncError(code, now)), now)

@@ -47,7 +47,7 @@ class FilterRules private constructor(
     companion object {
         const val UNKNOWN: String = "UNKNOWN"
         private const val RESOURCE = "/filter-rules.json"
-        private val FRAGMENT_REF = Regex("""\{\{([a-z_]+)}}""")
+        private val FRAGMENT_REF = Regex("""\{\{([a-z_]+)\}\}""") // braces escaped: Android's ICU regex rejects a bare '}'
 
         // Java's \s (ASCII whitespace) spelled out, so Android's ICU regex treats the text exactly like the server.
         private val WHITESPACE = Regex("[ \\t\\n\\u000B\\f\\r]+")

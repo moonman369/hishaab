@@ -1,91 +1,52 @@
-import { Redirect, Stack } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { HishaabSync } from '../modules/hishaab-sync';
+import { Link, Redirect, Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { useAuth } from '../src/auth/AuthProvider';
-import { config } from '../src/config';
+import { setupProgress } from '../src/features/setup/instance';
+import { SyncHomeScreen } from '../src/features/sync/SyncHomeScreen';
 
-/**
- * Signed-in home until Sync home (SPEC-M023) replaces it: who you are, the SPEC-M002 bring-up checks
- * (Kotlin ping, backend health) and Sign out.
- */
-type Check = { state: 'pending' } | { state: 'ok'; value: string } | { state: 'error'; value: string };
-
-async function checkHealth(): Promise<string> {
-  const res = await fetch(`${config.apiBase}/actuator/health`, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`HTTP_${res.status}`);
-  const body: unknown = await res.json();
-  const status = typeof body === 'object' && body !== null ? (body as { status?: unknown }).status : undefined;
-  return typeof status === 'string' ? status : 'UNKNOWN';
-}
-
-function Row({ label, check }: { label: string; check: Check }) {
-  return (
-    <View style={styles.row}>
-      <Text style={styles.label}>{label}</Text>
-      <Text style={[styles.value, check.state === 'error' && styles.error]}>{check.state === 'pending' ? '…' : check.value}</Text>
-    </View>
-  );
-}
-
+/** Signed in: setup until it is finished (SPEC-M030, resumes where it stopped), then Sync home (SPEC-M023). */
 export default function Home() {
   const auth = useAuth();
-  const [ping, setPing] = useState<Check>({ state: 'pending' });
-  const [health, setHealth] = useState<Check>({ state: 'pending' });
+  const router = useRouter();
+  const [setupDone, setSetupDone] = useState<boolean | null>(null);
 
-  const run = useCallback(() => {
-    setPing({ state: 'pending' });
-    setHealth({ state: 'pending' });
-    try {
-      setPing({ state: 'ok', value: HishaabSync.ping() });
-    } catch (e) {
-      setPing({ state: 'error', value: e instanceof Error ? e.message : 'failed' });
-    }
-    checkHealth().then(
-      (v) => setHealth({ state: v === 'UP' ? 'ok' : 'error', value: v }),
-      (e: unknown) => setHealth({ state: 'error', value: e instanceof Error ? e.message : 'failed' }),
-    );
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      setupProgress.read().then(
+        (p) => live && setSetupDone(p.step === 'done'),
+        () => live && setSetupDone(false),
+      );
+      return () => {
+        live = false;
+      };
+    }, []),
+  );
 
-  const signedIn = auth.state.status === 'signedIn';
-  useEffect(() => {
-    if (signedIn) run();
-  }, [signedIn, run]);
-
-  if (auth.state.status === 'loading') {
+  if (auth.state.status === 'loading' || (auth.state.status === 'signedIn' && setupDone === null)) {
     return (
-      <View style={styles.center}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator />
       </View>
     );
   }
   if (auth.state.status === 'signedOut') return <Redirect href="/sign-in" />;
+  if (setupDone === false) return <Redirect href="/setup" />;
 
-  const me = auth.state.me;
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Stack.Screen options={{ title: 'Hishaab' }} />
-      <Row label="Signed in as" check={me === null ? { state: 'error', value: "Server not reachable; can't confirm who" } : { state: 'ok', value: me.name ?? '(no name)' }} />
-      <Row label="Kotlin ping()" check={ping} />
-      <Row label={`${config.apiBase}/actuator/health`} check={health} />
-      <Pressable accessibilityRole="button" onPress={run} style={styles.button}>
-        <Text style={styles.buttonText}>Check again</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => void auth.signOut()} style={[styles.button, styles.secondary]}>
-        <Text style={styles.buttonText}>Sign out</Text>
-      </Pressable>
-    </ScrollView>
+    <>
+      <Stack.Screen
+        options={{
+          title: 'Sync',
+          headerRight: () => (
+            <Link href="/diagnostics">
+              <Text style={{ color: '#1f6feb' }}>Diagnostics</Text>
+            </Link>
+          ),
+        }}
+      />
+      <SyncHomeScreen navigate={(route) => router.push(route)} onSignOut={() => void auth.signOut()} />
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { padding: 20, gap: 16 },
-  row: { gap: 4 },
-  label: { fontSize: 13, opacity: 0.7 },
-  value: { fontSize: 18, fontWeight: '600' },
-  error: { color: '#c62828' },
-  button: { marginTop: 8, paddingVertical: 12, borderRadius: 24, alignItems: 'center', backgroundColor: '#1f6feb' },
-  secondary: { backgroundColor: '#57606a' },
-  buttonText: { color: 'white', fontWeight: '600' },
-});

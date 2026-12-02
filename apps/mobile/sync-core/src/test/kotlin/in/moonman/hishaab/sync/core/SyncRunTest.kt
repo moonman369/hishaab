@@ -74,7 +74,7 @@ class SyncRunTest {
         assertEquals(times.sorted(), times)
         assertEquals(SyncPhase.IDLE, store.state.phase)
         assertEquals(msgs.maxOf { it.receivedAtMs }, store.state.scannedThroughMs)
-        assertEquals(RunCounts(read = 250, uploaded = 250, accepted = 250, duplicate = 0, rejected = 0, batches = 3), store.state.lastRun)
+        assertEquals(RunCounts(read = 250, uploaded = 250, accepted = 250, duplicate = 0, rejected = 0, batches = 3, batchesDone = 3), store.state.lastRun)
         assertEquals(now, store.state.lastSuccessAtMs)
         assertEquals(at("2026-11-18T22:00:00"), r.nextRunAtMs)
     }
@@ -234,7 +234,8 @@ class SyncRunTest {
         val store = MemoryStore(SyncState(tickedSenders = emptySet()))
         syncRun(FakeInbox((1..5).map { debit(it, now - 1000L * it) }), store).run(server, true, 0) {}
         assertTrue(server.batches.isEmpty())
-        assertEquals(mapOf(DropReason.NOT_TICKED to 5), store.state.lastRun?.dropped)
+        // Since 2026-12-02 (R-M030-1) the run stops before reading instead of dropping each message as NOT_TICKED.
+        assertEquals(SyncPhase.NEEDS_SETUP, store.state.phase)
     }
 
     @Test
@@ -271,7 +272,8 @@ class SyncRunTest {
     fun R_M022_9_everyStateChangeIsSaved() {
         val store = MemoryStore()
         syncRun(FakeInbox(listOf(debit(1, now - 1000))), store).run(FakeServer(), true, 0) {}
-        assertEquals(listOf(SyncPhase.RUNNING, SyncPhase.IDLE), store.saved.map { it.phase })
+        // start, after the one batch (progress, SPEC-M030 step 7), end
+        assertEquals(listOf(SyncPhase.RUNNING, SyncPhase.RUNNING, SyncPhase.IDLE), store.saved.map { it.phase })
     }
 
     @Test
@@ -282,5 +284,60 @@ class SyncRunTest {
         assertEquals(at("2026-11-18T22:00:00"), r.nextRunAtMs)
         assertEquals(SyncPhase.IDLE, store.state.phase)
         assertEquals("INVALID_CRON", store.state.lastError?.code)
+    }
+
+    // ---- SPEC-M030 (decisions 2026-12-02)
+
+    @Test
+    fun R_M030_1_aRunWithNoTickedSendersNeedsSetupReadsNothingAndKeepsTheWindow() {
+        val inbox = FakeInbox(listOf(debit(1, now - 1000)))
+        val server = FakeServer()
+        val store = MemoryStore(SyncState(tickedSenders = emptySet()))
+        syncRun(inbox, store).run(server, true, 0) {}
+
+        assertEquals(SyncPhase.NEEDS_SETUP, store.state.phase)
+        assertEquals("NO_SENDERS_TICKED", store.state.lastError?.code)
+        assertTrue(inbox.reads.isEmpty(), "the inbox must not be read")
+        assertTrue(server.batches.isEmpty())
+        assertNull(store.state.scannedThroughMs, "a later backfill must still read the whole window")
+        assertNull(store.state.lastSuccessAtMs)
+    }
+
+    @Test
+    fun R_M030_2_tickingANewSenderRereadsTheBackfillWindowOnce() {
+        val day = 86_400_000L
+        val inbox = FakeInbox(listOf(debit(1, now - 20 * day)))
+        val store = MemoryStore(SyncState(
+            tickedSenders = setOf("AXISBK", "SBIINB"), tickedAtLastSuccess = setOf("AXISBK"),
+            scannedThroughMs = now - day, rulesVersionAtLastSuccess = rules.version,
+        ))
+        syncRun(inbox, store).run(FakeServer(), true, 0) {}
+        assertEquals(listOf(now - 31 * day), inbox.reads)
+        assertEquals(setOf("AXISBK", "SBIINB"), store.state.tickedAtLastSuccess)
+
+        syncRun(inbox, store).run(FakeServer(), true, 0) {}
+        assertEquals(now - day - ReadWindow.OVERLAP_MS, inbox.reads[1], "the second run reads the normal window again")
+    }
+
+    @Test
+    fun R_M030_2_untickingASenderKeepsTheNormalWindow() {
+        val day = 86_400_000L
+        val inbox = FakeInbox(emptyList())
+        val store = MemoryStore(SyncState(
+            tickedSenders = setOf("AXISBK"), tickedAtLastSuccess = setOf("AXISBK", "SBIINB"),
+            scannedThroughMs = now - day, rulesVersionAtLastSuccess = rules.version,
+        ))
+        syncRun(inbox, store).run(FakeServer(), true, 0) {}
+        assertEquals(listOf(now - day - ReadWindow.OVERLAP_MS), inbox.reads)
+    }
+
+    @Test
+    fun AC_M030_progressIsSavedAfterEachBatch() {
+        val msgs = (1..250).map { debit(it, now - 86_400_000L + it * 1000L) }
+        val store = MemoryStore()
+        syncRun(FakeInbox(msgs), store).run(FakeServer(), true, 0) {}
+        val running = store.saved.filter { it.phase == SyncPhase.RUNNING }.mapNotNull { it.lastRun }
+        assertEquals(listOf(1 to 100, 2 to 200, 3 to 250), running.map { it.batchesDone to it.uploaded })
+        assertTrue(running.all { it.batches == 3 })
     }
 }

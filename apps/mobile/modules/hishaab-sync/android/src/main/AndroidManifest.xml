@@ -2,4 +2,9 @@
   <!-- SPEC-M022: read-only access to the SMS inbox (R-M022-8). No SEND/RECEIVE/WRITE SMS. -->
   <uses-permission android:name="android.permission.READ_SMS" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- SPEC-M030 step 5: ask to be left out of battery optimisation so the daily run is not killed.
+       Sideloaded app (HLD D-02), so the Play policy on this permission does not apply. -->
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <!-- SPEC-M030 step 6 / SPEC-M040: daily-scan notifications (asked at runtime on Android 13+). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
