@@ -92,6 +92,8 @@ Add when the spec that needs them starts, not before.
 | expo-notifications | SPEC-M040 |
 | A chart library (decided in SPEC-M051, HLD O-05) | SPEC-M051 |
 | expo-local-authentication | SPEC-M050 |
+| @expo/vector-icons (Material Icons) | SPEC-M050 (approved by Ayan 2026-12-02) |
+| expo-font, @expo-google-fonts/urbanist (fonts embedded at build time by the expo-font plugin) | SPEC-M050 (approved by Ayan 2026-12-02) |
 
 Not used: Redux/MobX (TanStack Query + small React context is enough), any analytics or crash-reporting SDK (they could carry SMS text off the phone, H-2/H-3).
 
@@ -187,7 +189,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | | SPEC-M023 | Bridge + Sync home screen | M010, M022 | IN PROGRESS (bridge + Sync home + dropped/rejected lists done and tested; compiles in EAS build c53aea1e, no warnings; AC-M023-4 device check needs SPEC-M030) |
 | 3 Setup | SPEC-M030 | Setup flow (register, permissions, sender picker, battery, backfill) | M023 | IN PROGRESS (seven screens + resume + tests done; device checks AC-M030-4/5 pending) |
 | 4 Push | SPEC-M040 | Push notifications | M030 | TODO |
-| 5 Screens | SPEC-M050 | App shell, tabs, theme, app lock | M010 | TODO |
+| 5 Screens | SPEC-M050 | App shell, tabs, theme, app lock | M010 | IN PROGRESS (tokens, theme, components, tabs, Settings, app lock done and tested; device check AC-M050-3 pending) |
 | | SPEC-M051 | Dashboard | M050 | TODO |
 | | SPEC-M052 | Transactions list + filters | M050 | TODO |
 | | SPEC-M053 | Transaction detail + edits (split, merge, unmerge) | M052 | TODO |
@@ -270,6 +272,7 @@ requestSmsPermission(): Promise<PermState>                     // 'granted' | 'd
 requestNotificationPermission(): Promise<PermState>            // POST_NOTIFICATIONS (Android 13+)
 openBatterySettings(): Promise<void>
 openAppSettings(): Promise<void>
+setSecureScreen(on: boolean): Promise<void>                    // FLAG_SECURE while the app lock is on (R-M050-3)
 listSenders(days: number): Promise<SenderSummary[]>             // {middlePart, rawSenders[], count, lastAtMs, sample}
 getTickedSenders(): Promise<string[]>
 setTickedSenders(middleParts: string[]): Promise<void>
@@ -702,13 +705,21 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 **Rules**
 - R-M050-1 Debit and credit are shown with sign and arrow, never by colour alone.
 - R-M050-2 Every screen has designed empty, loading and error states; an error never looks like "no data".
-- R-M050-3 App lock: when on, the app asks for fingerprint / screen lock on open and after 5 min in the background; the app's screen is hidden in the recent-apps view (`FLAG_SECURE`).
+- R-M050-3 App lock: when on, the app asks for fingerprint / screen lock on open and after 5 min in the background; the app's screen is hidden in the recent-apps view (`FLAG_SECURE`). **Q-M3 (answered 2026-12-02): off by default; Home offers it once** ("Turn on" / "Not now"); Settings can change it any time. Turning it on needs one successful check first, so you cannot lock yourself out; a phone with no screen lock is told to set one up.
 - R-M050-4 Theme follows the system, with a manual override in Settings.
 
 **Acceptance criteria**
 - AC-M050-1 `AmountLockup` renders `-₹450.00` with a down arrow for DR and `+₹450.00` with an up arrow for CR.
 - AC-M050-2 A query error renders the error state with a Retry button.
 - AC-M050-3 **(device)** With lock on, reopening after 6 min asks for the fingerprint.
+
+**Tasks**
+- [x] `packages/tokens`: dark + light, contrast-checked (WCAG AA 4.5:1 for every text-like colour on page, panel and control; `test/tokens.test.ts`)
+- [x] Theme provider (system + manual override, saved on the phone), Urbanist embedded, themed `Text` drop-in; all earlier screens moved onto tokens
+- [x] Components: Card, MetricCard, PillButton, AmountLockup (AC-M050-1), StatusDot, SyncStatusBar, QueryState (AC-M050-2). TxnRow, FilterChips, ReviewCard and CategoryPicker are built with the specs that first use them (M052, M054, M055)
+- [x] Tabs Home · Transactions · Review · More; Sync home moved to More → Sync status; Settings (theme, app lock, run setup again)
+- [x] App lock (`LockGate`, `enableAppLock`, `setSecureScreen` bridge call) + tests
+- [ ] Device check AC-M050-3
 
 ---
 
@@ -935,6 +946,11 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-12-02 | M030 | Step 1 checks the registration with a new bridge call `checkDevice()` (`GET /device/config` from Kotlin, returns only non-secret fields); `DEVICE_REVOKED` → register again; any other error stops setup with its code | The device token stays in Kotlin (H-5); the backfill days come from the server | Claude |
 | 2026-12-02 | M030 | Backfill progress: the run saves its state after every successful batch (`RunCounts.batchesDone`, phase still `RUNNING`); step 7 only counts the run whose `lastRunAtMs` is after it pressed start | SPEC-M030 step 7 "batches done / total"; the read window still moves only at the end (H-10) | Claude |
 | 2026-12-02 | M030 | New bridge call `requestNotificationPermission()` and `POST_NOTIFICATIONS` in the module manifest | Step 6 (Android 13+); needed again by SPEC-M040 | Claude |
+| 2026-12-02 | M050 | Icons: `@expo/vector-icons` Material Icons (filled on the active tab). Font: Urbanist from `@expo-google-fonts/urbanist`, embedded by the `expo-font` config plugin (no runtime loading); a font weight maps to its own Urbanist file because Android does not pick weights from one family name | HLD §6.2; new dependencies approved by Ayan | Ayan / Claude |
+| 2026-12-02 | M050 | Token values: dark page `#0B0B0C`, panel white @ 9%, gold `#F2C14E`, credit `#4ADE80`, debit `#FF7A7A`; light page `#F7F6F2`, panel black @ 4%, gold `#7A5600`, credit `#11682F`, debit `#B3261E`. Every text-like colour ≥ 4.5:1 on page, panel and control (tested) | HLD §6.2 "exact values are set during visual design"; these are the first values and can change while the test holds | Claude |
+| 2026-12-02 | M050 | App lock: on open nothing of the app is rendered until unlocked; a lock after 5 min away covers the app (the open screen is kept). Fingerprint / face with the phone's PIN, pattern or password as fallback | R-M050-3; keeps navigation state across a re-lock | Claude |
+| 2026-12-02 | M050 | Preferences (theme, app lock, lock prompt answered) are saved in `expo-secure-store` (`hishaab.prefs.v1`) | Already a dependency; no new storage library | Claude |
+| 2026-12-02 | M050 | Sync home moved from `/` to `/sync` (More → Sync status); Home shows the sync freshness bar until the dashboard (M051). The tab layout sends you to sign-in or to unfinished setup | HLD §6.3 navigation | Claude |
 | | | | | |
 
 ---
@@ -947,7 +963,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 |---|---|---|---|
 | Q-M1 | Phone make, model and Android version | M030 battery steps, `minSdk` | ~~Ayan~~ **Answered 2026-12-02: OnePlus Nord CE 4, Android 16** |
 | Q-M2 | Also write ticked senders to the server's `senders.allowlist` (second safety layer, survives reinstall), or keep it phone-only as decided in backend Q-8? | M030 | ~~Ayan~~ **Answered 2026-12-02: yes** (see R-M030-2) |
-| Q-M3 | Biometric app lock: on by default? | M050 | Ayan |
+| Q-M3 | Biometric app lock: on by default? | M050 | ~~Ayan~~ **Answered 2026-12-02: off by default; prompt to enable it** (see R-M050-3) |
 | Q-M4 | Confirm: upload reminders, balance alerts, failed payments and amount-bearing statements from ticked senders (backend ignores most of them) | M021 | ~~Ayan~~ **Answered 2026-11-28: yes, upload them** |
 | Q-M5 | `minSdk` (suggest Android 10 / API 29). Must be **≥ 26**: sync-core uses `java.time`; the React Native default is 24 | M002 | Ayan |
 | Q-M6 | Add "upload this one anyway" for a dropped message (with a permanent-upload warning)? | M021, M023 | ~~Ayan~~ **Answered 2026-12-02: yes** (see R-M021-8) |

@@ -53,6 +53,8 @@ const withNetworkSecurity: ConfigPlugin<{ allowLocalhostCleartext: boolean }> = 
   });
 };
 
+const URBANIST = ['400Regular', '500Medium', '600SemiBold', '700Bold', '700Bold_Italic'];
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const base: ExpoConfig = {
     ...config,
@@ -74,7 +76,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // manifest (SPEC-M022); library permissions merge in even with this list empty.
       permissions: [],
     },
-    plugins: ['expo-router'],
+    plugins: [
+      'expo-router',
+      // HLD §6.2 / SPEC-M050: Urbanist, embedded at build time (no runtime loading, no network).
+      // The Android family name is the file name: `Urbanist_400Regular` etc. (packages/tokens `font`).
+      ['expo-font', { fonts: URBANIST.map((w) => require.resolve(`@expo-google-fonts/urbanist/${w}/Urbanist_${w}.ttf`)) }],
+    ],
     experiments: { typedRoutes: true },
     extra: {
       variant,

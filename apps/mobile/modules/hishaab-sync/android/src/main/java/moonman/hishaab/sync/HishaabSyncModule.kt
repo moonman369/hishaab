@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import `in`.moonman.hishaab.sync.auth.GoogleSignIn
 import `in`.moonman.hishaab.sync.core.ApiResult
 import `in`.moonman.hishaab.sync.core.BridgeMaps
@@ -165,6 +166,16 @@ class HishaabSyncModule : Module() {
 
     AsyncFunction("openAppSettings") {
       startFirstAvailable(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+      Unit
+    }
+
+    // SPEC-M050 R-M050-3: with app lock on, hide the app in the recent-apps view (and block screenshots).
+    AsyncFunction("setSecureScreen") { on: Boolean ->
+      val activity = appContext.currentActivity ?: throw CodedException("NO_ACTIVITY", "no activity", null)
+      activity.runOnUiThread {
+        if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
       Unit
     }
 

@@ -102,6 +102,7 @@ declare class HishaabSyncModule extends NativeModule<{ onStatus: (s: SyncStatus)
   requestNotificationPermission(): Promise<PermState>;
   openBatterySettings(): Promise<void>;
   openAppSettings(): Promise<void>;
+  setSecureScreen(on: boolean): Promise<void>;
   listSenders(days: number): Promise<SenderSummary[]>;
   getTickedSenders(): Promise<string[]>;
   setTickedSenders(middleParts: string[]): Promise<void>;
@@ -132,6 +133,8 @@ export const HishaabSync = {
   requestNotificationPermission: () => native.requestNotificationPermission(),
   openBatterySettings: () => native.openBatterySettings(),
   openAppSettings: () => native.openAppSettings(),
+  /** App lock (R-M050-3): hide the app in recent apps. */
+  setSecureScreen: (on: boolean) => native.setSecureScreen(on),
   listSenders: (days: number) => native.listSenders(days),
   getTickedSenders: () => native.getTickedSenders(),
   setTickedSenders: (middleParts: string[]) => native.setTickedSenders(middleParts),

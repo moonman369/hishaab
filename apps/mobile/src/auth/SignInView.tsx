@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { Theme } from '@hishaab/tokens';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text, useStyles } from '../ui/Text';
 import { signInErrorMessage } from './signInErrors';
 
 export interface SignInViewProps {
@@ -19,6 +21,7 @@ export function SignInView({ webClientId, getIdToken, exchange, passwordLogin }:
   const [error, setError] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const styles = useStyles(makeStyles);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -52,7 +55,7 @@ export function SignInView({ webClientId, getIdToken, exchange, passwordLogin }:
         onPress={google}
         style={[styles.button, busy && styles.disabled]}
       >
-        {busy ? <ActivityIndicator color="white" /> : <Text style={styles.buttonText}>Sign in with Google</Text>}
+        {busy ? <ActivityIndicator color={styles.buttonText.color} /> : <Text style={styles.buttonText}>Sign in with Google</Text>}
       </Pressable>
 
       {error !== null && (
@@ -64,8 +67,8 @@ export function SignInView({ webClientId, getIdToken, exchange, passwordLogin }:
       {passwordLogin !== undefined && (
         <View style={styles.dev}>
           <Text style={styles.devLabel}>Development login</Text>
-          <TextInput accessibilityLabel="Username" autoCapitalize="none" value={username} onChangeText={setUsername} style={styles.input} />
-          <TextInput accessibilityLabel="Password" secureTextEntry value={password} onChangeText={setPassword} style={styles.input} />
+          <TextInput accessibilityLabel="Username" autoCapitalize="none" value={username} onChangeText={setUsername} style={styles.input} placeholderTextColor={styles.devLabel.color} />
+          <TextInput accessibilityLabel="Password" secureTextEntry value={password} onChangeText={setPassword} style={styles.input} placeholderTextColor={styles.devLabel.color} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Sign in with password (dev)"
@@ -73,7 +76,7 @@ export function SignInView({ webClientId, getIdToken, exchange, passwordLogin }:
             onPress={() => run(() => passwordLogin(username, password))}
             style={[styles.button, styles.secondary]}
           >
-            <Text style={styles.buttonText}>Sign in with password (dev)</Text>
+            <Text style={[styles.buttonText, styles.buttonTextSecondary]}>Sign in with password (dev)</Text>
           </Pressable>
         </View>
       )}
@@ -81,16 +84,17 @@ export function SignInView({ webClientId, getIdToken, exchange, passwordLogin }:
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: Theme) => StyleSheet.create({
   container: { flex: 1, padding: 24, justifyContent: 'center', gap: 16 },
   title: { fontSize: 32, fontWeight: '700' },
-  subtitle: { fontSize: 16, opacity: 0.7, marginBottom: 24 },
-  button: { paddingVertical: 14, borderRadius: 24, alignItems: 'center', backgroundColor: '#1f6feb' },
-  secondary: { backgroundColor: '#57606a' },
+  subtitle: { fontSize: 16, color: t.text.soft, marginBottom: 24 },
+  button: { paddingVertical: 14, borderRadius: 24, alignItems: 'center', backgroundColor: t.inverse },
+  secondary: { backgroundColor: t.bg.control },
   disabled: { opacity: 0.6 },
-  buttonText: { color: 'white', fontWeight: '600', fontSize: 16 },
-  error: { color: '#c62828', fontSize: 15 },
+  buttonText: { color: t.onInverse, fontWeight: '600', fontSize: 16 },
+  buttonTextSecondary: { color: t.text.primary },
+  error: { color: t.status.error, fontSize: 15 },
   dev: { marginTop: 32, gap: 8 },
-  devLabel: { fontSize: 13, opacity: 0.6 },
-  input: { borderWidth: 1, borderColor: '#8c959f', borderRadius: 8, padding: 10 },
+  devLabel: { fontSize: 13, color: t.text.muted },
+  input: { borderWidth: 1, borderColor: t.text.muted, borderRadius: 12, padding: 10, color: t.text.primary },
 });

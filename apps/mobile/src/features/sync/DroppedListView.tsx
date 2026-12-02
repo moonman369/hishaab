@@ -1,8 +1,10 @@
 import { formatIst } from '@hishaab/core';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { Theme } from '@hishaab/tokens';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import type { DroppedItem } from '../../../modules/hishaab-sync';
 import { errorCode } from '../../auth/signInErrors';
+import { Text, useStyles } from '../../ui/Text';
 import { DROP_REASON_LABEL, UPLOAD_ANYWAY_BLOCKER_TEXT } from './banner';
 
 export interface DroppedListViewProps {
@@ -20,6 +22,7 @@ type RowState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; text: stri
 
 function Row({ item, confirm, onUploadAnyway }: { item: DroppedItem } & Omit<DroppedListViewProps, 'items'>) {
   const [state, setState] = useState<RowState>({ kind: 'idle' });
+  const styles = useStyles(makeStyles);
 
   async function upload() {
     const ok = await confirm('Upload this message?', UPLOAD_ANYWAY_WARNING);
@@ -57,6 +60,7 @@ function Row({ item, confirm, onUploadAnyway }: { item: DroppedItem } & Omit<Dro
 
 /** Messages kept on the phone (R-M021-7): built locally, never sent; one-off upload on your confirmation (Q-M6). */
 export function DroppedListView({ items, confirm, onUploadAnyway }: DroppedListViewProps) {
+  const styles = useStyles(makeStyles);
   if (items.length === 0) return <Text style={[styles.muted, styles.empty]}>Nothing was kept on the phone in this period.</Text>;
   return (
     <FlatList
@@ -68,18 +72,18 @@ export function DroppedListView({ items, confirm, onUploadAnyway }: DroppedListV
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: Theme) => StyleSheet.create({
   list: { padding: 16, gap: 12 },
   empty: { padding: 20 },
-  row: { padding: 12, borderRadius: 10, backgroundColor: '#f6f8fa', gap: 4 },
+  row: { padding: 12, borderRadius: 16, backgroundColor: t.bg.panel, gap: 4 },
   head: { flexDirection: 'row', justifyContent: 'space-between' },
   sender: { fontWeight: '700' },
-  reason: { fontWeight: '600', color: '#57606a' },
-  date: { fontSize: 12, opacity: 0.7 },
-  sample: { fontFamily: 'monospace', fontSize: 13 },
+  reason: { fontWeight: '600', color: t.text.soft },
+  date: { fontSize: 12, color: t.text.muted },
+  sample: { fontFamily: 'monospace', fontSize: 13, color: t.text.soft },
   link: { paddingTop: 6 },
-  linkText: { color: '#1f6feb', fontWeight: '600' },
-  ok: { color: '#1e7e34' },
-  error: { color: '#c62828' },
-  muted: { opacity: 0.6 },
+  linkText: { color: t.accent.gold, fontWeight: '600' },
+  ok: { color: t.status.ok },
+  error: { color: t.status.error },
+  muted: { color: t.text.muted },
 });

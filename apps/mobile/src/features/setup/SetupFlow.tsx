@@ -1,8 +1,11 @@
 import { formatIstDate } from '@hishaab/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { Theme } from '@hishaab/tokens';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import type { DropReason, FilterPreview, HishaabSyncApi, PermState, SenderSummary, SyncStatus } from '../../../modules/hishaab-sync';
 import { errorCode } from '../../auth/signInErrors';
+import { PillButton } from '../../ui/PillButton';
+import { Text, useStyles } from '../../ui/Text';
 import { DROP_REASON_LABEL } from '../sync/banner';
 import { batteryGuide } from './battery';
 import { resumeStep, SETUP_STEPS, type SetupProgress, type SetupStep } from './progress';
@@ -57,6 +60,7 @@ type View_ = { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'st
  * and a sync run with no saved senders does not read the inbox.
  */
 export function SetupFlow({ deps }: { deps: SetupDeps }) {
+  const styles = useStyles(makeStyles);
   const { sync } = deps;
   const [view, setView] = useState<View_>({ kind: 'loading' });
   const [ticked, setTicked] = useState<string[]>([]);
@@ -152,6 +156,7 @@ export function SetupFlow({ deps }: { deps: SetupDeps }) {
 // ---- Step 1
 
 function RegisterStep({ deps, onDone }: { deps: SetupDeps; onDone: () => void }) {
+  const styles = useStyles(makeStyles);
   const [name, setName] = useState(deps.device.defaultName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,6 +189,7 @@ function RegisterStep({ deps, onDone }: { deps: SetupDeps; onDone: () => void })
 // ---- Step 2
 
 function SmsStep({ sync, days, onGranted }: { sync: SetupBridge; days: number; onGranted: () => void }) {
+  const styles = useStyles(makeStyles);
   const [state, setState] = useState<PermState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -237,6 +243,7 @@ function SmsStep({ sync, days, onGranted }: { sync: SetupBridge; days: number; o
 // ---- Step 3
 
 function SendersStep({ sync, days, initial, onNext }: { sync: SetupBridge; days: number; initial: string[]; onNext: (s: string[]) => void }) {
+  const styles = useStyles(makeStyles);
   const [senders, setSenders] = useState<SenderSummary[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(initial));
   const [error, setError] = useState<string | null>(null);
@@ -290,6 +297,7 @@ function SendersStep({ sync, days, initial, onNext }: { sync: SetupBridge; days:
 // ---- Step 4
 
 function PreviewStep({ deps, days, ticked, onBack, onConfirmed }: { deps: SetupDeps; days: number; ticked: string[]; onBack: () => void; onConfirmed: () => void }) {
+  const styles = useStyles(makeStyles);
   const [preview, setPreview] = useState<FilterPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -342,6 +350,7 @@ function PreviewStep({ deps, days, ticked, onBack, onConfirmed }: { deps: SetupD
 // ---- Step 5
 
 function BatteryStep({ sync, manufacturer, onNext }: { sync: SetupBridge; manufacturer: string; onNext: () => void }) {
+  const styles = useStyles(makeStyles);
   const [exempt, setExempt] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const guide = batteryGuide(manufacturer);
@@ -382,6 +391,7 @@ function BatteryStep({ sync, manufacturer, onNext }: { sync: SetupBridge; manufa
 // ---- Step 6
 
 function NotificationsStep({ sync, onNext }: { sync: SetupBridge; onNext: () => void }) {
+  const styles = useStyles(makeStyles);
   const [state, setState] = useState<PermState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -409,6 +419,7 @@ function NotificationsStep({ sync, onNext }: { sync: SetupBridge; onNext: () => 
 // ---- Step 7
 
 function BackfillStep({ sync, onFinish }: { sync: SetupBridge; onFinish: () => void }) {
+  const styles = useStyles(makeStyles);
   const started = useRef<number | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -479,6 +490,7 @@ function BackfillStep({ sync, onFinish }: { sync: SetupBridge; onFinish: () => v
 // ---- Small pieces
 
 function Count({ label, value }: { label: string; value: number }) {
+  const styles = useStyles(makeStyles);
   return (
     <View accessible accessibilityLabel={`${label}: ${value}`} style={styles.countRow}>
       <Text>{label}</Text>
@@ -488,37 +500,21 @@ function Count({ label, value }: { label: string; value: number }) {
 }
 
 function Button({ label, onPress, disabled = false, secondary = false }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.button, secondary && styles.buttonSecondary, disabled && styles.buttonDisabled]}
-    >
-      <Text style={secondary ? styles.buttonTextSecondary : styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
+  return <PillButton label={label} onPress={onPress} disabled={disabled} kind={secondary ? 'secondary' : 'primary'} />;
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: Theme) => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   page: { padding: 20, gap: 14 },
   gap: { gap: 10 },
-  stepNo: { fontSize: 13, opacity: 0.7 },
+  stepNo: { fontSize: 13, color: t.text.muted },
   h1: { fontSize: 18, fontWeight: '600' },
-  dim: { opacity: 0.7 },
-  warn: { color: '#9a6700', fontWeight: '600' },
-  error: { color: '#cf222e' },
-  input: { borderWidth: 1, borderColor: '#d0d7de', borderRadius: 6, padding: 10, fontSize: 16 },
-  row: { borderWidth: 1, borderColor: '#d0d7de', borderRadius: 8, padding: 12, gap: 4 },
-  rowOn: { borderColor: '#1f6feb', backgroundColor: '#ddf4ff' },
+  dim: { color: t.text.muted },
+  warn: { color: t.status.review, fontWeight: '600' },
+  error: { color: t.status.error },
+  input: { borderWidth: 1, borderColor: t.text.muted, borderRadius: 12, padding: 10, fontSize: 16, color: t.text.primary },
+  row: { borderWidth: 1, borderColor: t.border, backgroundColor: t.bg.panel, borderRadius: 16, padding: 12, gap: 4 },
+  rowOn: { borderColor: t.accent.gold, borderWidth: 2, backgroundColor: t.bg.control },
   rowTitle: { fontWeight: '600' },
   countRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  button: { backgroundColor: '#1f6feb', borderRadius: 8, padding: 14, alignItems: 'center' },
-  buttonSecondary: { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#1f6feb' },
-  buttonDisabled: { opacity: 0.4 },
-  buttonText: { color: 'white', fontWeight: '600' },
-  buttonTextSecondary: { color: '#1f6feb', fontWeight: '600' },
 });

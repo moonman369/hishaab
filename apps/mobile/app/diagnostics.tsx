@@ -1,9 +1,11 @@
 import { Redirect, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { Theme } from '@hishaab/tokens';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { HishaabSync } from '../modules/hishaab-sync';
 import { useAuth } from '../src/auth/AuthProvider';
 import { config } from '../src/config';
+import { Text, useStyles } from '../src/ui/Text';
 
 /** Diagnostics (from Sync home): who you are and the SPEC-M002 bring-up checks (Kotlin ping, backend health). */
 type Check = { state: 'pending' } | { state: 'ok'; value: string } | { state: 'error'; value: string };
@@ -17,6 +19,7 @@ async function checkHealth(): Promise<string> {
 }
 
 function Row({ label, check }: { label: string; check: Check }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
@@ -27,6 +30,7 @@ function Row({ label, check }: { label: string; check: Check }) {
 
 export default function Diagnostics() {
   const auth = useAuth();
+  const styles = useStyles(makeStyles);
   const [ping, setPing] = useState<Check>({ state: 'pending' });
   const [health, setHealth] = useState<Check>({ state: 'pending' });
 
@@ -72,14 +76,13 @@ export default function Diagnostics() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: Theme) => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   container: { padding: 20, gap: 16 },
   row: { gap: 4 },
-  label: { fontSize: 13, opacity: 0.7 },
+  label: { fontSize: 13, color: t.text.muted },
   value: { fontSize: 18, fontWeight: '600' },
-  error: { color: '#c62828' },
-  button: { marginTop: 8, paddingVertical: 12, borderRadius: 24, alignItems: 'center', backgroundColor: '#1f6feb' },
-  secondary: { backgroundColor: '#57606a' },
-  buttonText: { color: 'white', fontWeight: '600' },
+  error: { color: t.status.error },
+  button: { marginTop: 8, paddingVertical: 12, borderRadius: 24, alignItems: 'center', backgroundColor: t.inverse },
+  buttonText: { color: t.onInverse, fontWeight: '600' },
 });

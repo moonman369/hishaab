@@ -1,9 +1,11 @@
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import { type DroppedItem, HishaabSync } from '../../modules/hishaab-sync';
 import { errorCode } from '../../src/auth/signInErrors';
 import { DroppedListView } from '../../src/features/sync/DroppedListView';
+import { Text } from '../../src/ui/Text';
+import { useTheme } from '../../src/ui/theme';
 
 /** How far back the dropped list looks (the backend's default backfill). */
 const DAYS = 31;
@@ -21,6 +23,7 @@ function confirmDialog(title: string, message: string): Promise<boolean> {
 export default function Dropped() {
   const [items, setItems] = useState<DroppedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const t = useTheme();
 
   const load = useCallback(async () => {
     try {
@@ -39,7 +42,7 @@ export default function Dropped() {
     <>
       <Stack.Screen options={{ title: `Kept on the phone (${DAYS} days)` }} />
       {error !== null ? (
-        <Text style={{ padding: 20, color: '#c62828' }}>Can't read the inbox ({error}).</Text>
+        <Text style={{ padding: 20, color: t.status.error }}>Can't read the inbox ({error}).</Text>
       ) : items === null ? (
         <View style={{ padding: 20 }}>
           <ActivityIndicator />
