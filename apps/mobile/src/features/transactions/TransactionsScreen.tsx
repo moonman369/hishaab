@@ -1,8 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import type { CategoryNode, ListTransactionsParams, MerchantView, TransactionPage } from '@hishaab/api';
+import type { CategoryNode, ListTransactionsParams, MerchantView, TransactionItem, TransactionPage } from '@hishaab/api';
 import { formatIstDate, type TxnFilter } from '@hishaab/core';
 import { radius, space } from '@hishaab/tokens';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import { AppText } from '../../ui/AppText';
@@ -13,6 +13,7 @@ import { TxnRow } from '../../ui/TxnRow';
 import { type ChipNames, chipsFor, groupByDay, pageParams, removeChip, SORTS, uniqueRows } from './filters';
 import { FilterSheetView, type FilterOptions } from './FilterSheetView';
 import { txnKeys } from './keys';
+import { PaymentTypeSheet } from './paymentType';
 
 function namesOf(categories: CategoryNode[], out: Record<string, string> = {}): Record<string, string> {
   for (const c of categories) {
@@ -24,7 +25,8 @@ function namesOf(categories: CategoryNode[], out: Record<string, string> = {}): 
 
 /**
  * Transactions (SPEC-M052): server-side filters, sort and cursor paging (R-M052-1), sections by IST day
- * (R-M052-2), removable chips and a filter sheet (R-M052-3).
+ * (R-M052-2), removable chips and a filter sheet (R-M052-3). A long press on a row changes its payment type
+ * (debit / credit / self transfer, 2026-12-04).
  */
 export function TransactionsScreen({
   initialFilter,
@@ -33,6 +35,7 @@ export function TransactionsScreen({
   options,
   searchMerchants = async () => [],
   initialNames = {},
+  setKind,
 }: {
   initialFilter: TxnFilter;
   fetchPage: (p: ListTransactionsParams) => Promise<TransactionPage>;
@@ -42,11 +45,15 @@ export function TransactionsScreen({
   searchMerchants?: (q: string) => Promise<MerchantView[]>;
   /** Names for chips that came in from a link (e.g. the dashboard's merchant). */
   initialNames?: ChipNames;
+  /** `PATCH /transactions/{id} {kind}`; the caller also refreshes totals. Absent = no long press. */
+  setKind?: (id: string, kind: string) => Promise<void>;
 }) {
   const t = useTheme();
   const [filter, setFilter] = useState<TxnFilter>(initialFilter);
   const [sheet, setSheet] = useState<'none' | 'sort' | 'filters'>('none');
   const [merchantNames, setMerchantNames] = useState<Record<string, string>>(initialNames.merchant ?? {});
+  const [typeFor, setTypeFor] = useState<TransactionItem | null>(null);
+  const queryClient = useQueryClient();
 
   // A new filter or sort is a new query key: paging restarts without a cursor (R-M052-1, AC-M052-1).
   const query = useInfiniteQuery({
@@ -132,7 +139,11 @@ export function TransactionsScreen({
             )}
             renderItem={({ item }) => (
               <View style={styles.rowPad}>
-                <TxnRow item={item} onPress={onOpen === undefined || item.id == null ? undefined : () => onOpen(item.id as string)} />
+                <TxnRow
+                  item={item}
+                  onPress={onOpen === undefined || item.id == null ? undefined : () => onOpen(item.id as string)}
+                  onLongPress={setKind === undefined || item.id == null ? undefined : () => setTypeFor(item)}
+                />
               </View>
             )}
             onEndReached={() => {
@@ -154,6 +165,22 @@ export function TransactionsScreen({
           />
         )}
       </QueryState>
+
+      <Modal visible={typeFor !== null} transparent animationType="slide" onRequestClose={() => setTypeFor(null)}>
+        <View style={styles.sheetBackdrop}>
+          {typeFor !== null && setKind !== undefined && (
+            <PaymentTypeSheet
+              item={typeFor}
+              setKind={setKind}
+              onCancel={() => setTypeFor(null)}
+              onDone={() => {
+                setTypeFor(null);
+                void queryClient.invalidateQueries({ queryKey: txnKeys.all });
+              }}
+            />
+          )}
+        </View>
+      </Modal>
 
       <Modal visible={sheet === 'filters'} animationType="slide" onRequestClose={() => setSheet('none')}>
         <FilterSheetView
@@ -181,4 +208,5 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.pill, paddingVertical: space.xs, paddingHorizontal: space.m },
   day: { paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.xs },
   rowPad: { paddingHorizontal: space.l },
+  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
 });

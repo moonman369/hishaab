@@ -21,9 +21,6 @@ function item(n: number, over: Partial<TransactionItem> = {}): TransactionItem {
   };
 }
 
-// A cold run transforms the list, icon and query modules inside the first tests: give them room.
-jest.setTimeout(30_000);
-
 /** Cold first renders (icon font, transforms) can take over the 1 s default wait. */
 const SLOW = { timeout: 5000 };
 const clients: QueryClient[] = [];

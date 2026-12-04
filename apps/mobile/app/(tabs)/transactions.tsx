@@ -1,4 +1,5 @@
-import { listTransactions, searchMerchants, useListAccounts, useListCategories } from '@hishaab/api';
+import { getGetSummaryQueryKey, listTransactions, searchMerchants, updateTransaction, useListAccounts, useListCategories } from '@hishaab/api';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { filterFromRoute } from '../../src/features/transactions/filters';
@@ -12,6 +13,7 @@ export default function Transactions() {
   const params = useLocalSearchParams<Record<string, string>>();
   const categories = useListCategories();
   const accounts = useListAccounts();
+  const queryClient = useQueryClient();
 
   const initialFilter = useMemo(() => filterFromRoute(params), [params]);
   const initialNames = useMemo(() => {
@@ -32,6 +34,11 @@ export default function Transactions() {
       fetchPage={(p) => listTransactions(p)}
       options={options}
       searchMerchants={(q) => searchMerchants({ q, limit: 20 })}
+      setKind={async (id, kind) => {
+        await updateTransaction(id, { kind });
+        // Spend / income totals change with the type: refresh every summary (the dashboard).
+        await queryClient.invalidateQueries({ queryKey: getGetSummaryQueryKey() });
+      }}
     />
   );
 }

@@ -763,6 +763,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - R-M052-2 List grouped by IST day; each row shows merchant (or counterparty), amount lockup, account, category with its source tag (*You / Rule / AI / none*), and a "needs review" mark when `status = PENDING` or `openReviewCount > 0`.
 - R-M052-3 Filter sheet covers every backend filter; active filters show as removable chips.
 - R-M052-4 Hidden transactions appear only when the status filter asks for them.
+- R-M052-6 **Payment type** (Ayan, 2026-12-04): a long press on a row lets you mark how the payment counts, from its direction: a debit is **Debit (spend)** or **Self transfer**, a credit is **Credit (income)** or **Self transfer**. It sets the transaction's `kind` (`SPEND` / `INCOME` / `TRANSFER`) with `PATCH /transactions/{id} {kind}` and never touches the category: kind is how money moved, category is what it was for. A self transfer (e.g. your Axis → SBI) counts as neither spend nor income; rows show "Self transfer". Saving refreshes the list and every summary.
 - R-M052-5 Swipe actions: categorise, add note, hide (each calls the M053 edit). **Built with SPEC-M053** (decision 2026-12-04), because the edits they call are part of it.
 
 **Acceptance criteria**
@@ -774,6 +775,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - [x] Filter helpers: route params → filter, chips, IST day sections, needs-review, page params (`src/features/transactions/filters.ts`)
 - [x] `TxnRow` (R-M052-2, AC-M052-3), list screen with cursor paging, sort, chips (AC-M052-1), filter sheet with every backend filter (AC-M052-2, R-M052-3/4); tests in `test/transactions/*`
 - [x] Dashboard links open the list with the category / merchant and month (R-M051-5)
+- [x] Payment type on long press (R-M052-6): `paymentType.tsx`, tests in `test/transactions/paymentType.test.tsx`
 - [ ] Swipe actions (with SPEC-M053)
 - [ ] Device check: scroll past 50 rows, a dashboard category link, and a filter + sort against Swagger `GET /transactions`
 
@@ -791,6 +793,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - R-M053-3 Split editor: 2–20 parts; the Save button is disabled until the parts add up exactly (shown live in ₹); a part's own edit button opens the parent's split.
 - R-M053-4 Merge: pick another transaction with the same amount and direction; unmerge: tick the messages to move out.
 - R-M053-5 Edits update the cache optimistically and roll back on error; a 409 refetches.
+- R-M053-6 The detail screen shows the payment type and offers the same choice as R-M052-6 (the swipe actions include it).
 
 **Acceptance criteria**
 - AC-M053-1 Split ₹1,000 into 600 + 300 → Save disabled, "₹100 left"; 600 + 400 → enabled.
@@ -974,6 +977,10 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-12-04 | M052 | The filter sheet is a full-screen modal with every backend filter; amounts are typed in rupees and sent as paise (`parseInrInput`, integer only); merchants are searched on the server (2 letters or more); no status ticked = the backend default (hidden left out) | R-M052-3, R-M052-4, H-1 | Claude |
 | 2026-12-04 | M052 | Dashboard links pass `categoryId` / `merchantId`, `from`, `to` and the group's `label` (for the chip only) as route params | R-M051-5: a chip should read "Food", not an id | Claude |
 | 2026-12-04 | M052 | Tests that render screens reading the clock pin `Date.now` to the fixtures' time | A Sync home test broke on 2026-12-04 because its fixed fixtures became "late" by the wall clock | Claude |
+| 2026-12-04 | M052 | Payment type (R-M052-6): a debit offers Debit (spend) / Self transfer, a credit offers Credit (income) / Self transfer. Not "credit" for a debit: the summary counts spend only as DR + SPEND and income only as CR + INCOME, so a debit marked INCOME would silently drop out of every total. The direction itself comes from the bank SMS and is not edited | Ayan asked for debit / credit / self transfer, separate from the recipient category; this keeps totals truthful | Ayan / Claude |
+| 2026-12-04 | M052 | A self transfer is a single-transaction `kind = TRANSFER` (kept by the backend as your edit, survives rebuilds); it does not need the other side to have been uploaded | Your Axis → SBI payment has no SBI credit on the server | Claude |
+| 2026-12-04 | all | Jest `testTimeout` 30 s for the mobile app (was 5 s): the first render-heavy test in a file pays for module transforms on a cold cache | Cold runs failed a different first test each time; warm runs always passed | Claude |
+| 2026-12-04 | M010 | Dev profile password login needs at least 8 characters (prod stays 16; tests unchecked). Backend `PasswordLoginGuard` | Ayan: a short password for local development | Ayan |
 | | | | | |
 
 ---

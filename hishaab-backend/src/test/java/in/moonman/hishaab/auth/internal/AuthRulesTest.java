@@ -35,6 +35,19 @@ class AuthRulesTest {
                 .doesNotThrowAnyException();
     }
 
+    /** Ayan, 2026-12-04: a short password is fine for local development, but not shorter than 8 characters. */
+    @Test
+    void devPasswordLoginNeedsAtLeastEightCharacters() {
+        assertThatThrownBy(() -> PasswordLoginGuard.check(false, true, basic("dev", "1234567"), AUTH))
+                .hasMessageContaining("8");
+        assertThatCode(() -> PasswordLoginGuard.check(false, true, basic("dev", "12345678"), AUTH))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> PasswordLoginGuard.check(true, true, basic(OWNER, "12345678"), AUTH))
+                .as("prod still needs 16, even with the dev profile also active").hasMessageContaining("16");
+        assertThatCode(() -> PasswordLoginGuard.check(false, true, new BasicAuthProperties(false, true, null, null), AUTH))
+                .as("password login off").doesNotThrowAnyException();
+    }
+
     @Test
     void outsideProdOrWhenOffTheGuardStaysQuiet() {
         assertThatCode(() -> PasswordLoginGuard.check(false, basic("test-user", "x"), AUTH)).doesNotThrowAnyException();
