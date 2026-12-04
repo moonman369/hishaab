@@ -192,7 +192,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 5 Screens | SPEC-M050 | App shell, tabs, theme, app lock | M010 | IN PROGRESS (tokens, theme, components, tabs, Settings, app lock done and tested; device check AC-M050-3 pending) |
 | | SPEC-M051 | Dashboard | M050 | IN PROGRESS (dashboard view + Home wiring done and tested; device check pending) |
 | | SPEC-M052 | Transactions list + filters | M050 | IN PROGRESS (list, paging, sort, chips, filter sheet done and tested; swipe actions move to M053; device check pending) |
-| | SPEC-M053 | Transaction detail + edits (split, merge, unmerge) | M052 | TODO |
+| | SPEC-M053 | Transaction detail + edits (split, merge, unmerge) | M052 | IN PROGRESS (detail screen + single-transaction edits done and tested; split, merge, unmerge and swipe actions next) |
 | | SPEC-M054 | Review queue | M053 | TODO |
 | | SPEC-M055 | Categories, rules, accounts, merchants | M053 | TODO |
 | | SPEC-M056 | Investments & instalments | M050 | TODO |
@@ -738,6 +738,8 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - R-M051-4 Negative spend (a refund-heavy period) is shown as negative, not hidden.
 - R-M051-5 Tapping a category or merchant opens Transactions with that filter.
 - R-M051-6 Month switcher (previous months) uses `from`/`to`.
+- R-M051-7 **Inflow** (Ayan, 2026-12-04): every confirmed credit in the period except your own money moving (self transfers, card bill payments); shown next to Received (income only). From `GET /summary` `inflowPaise` (backend task B-6).
+- R-M051-8 **Current balance** (Ayan, 2026-12-04): per savings account and in total, from `GET /balances` (B-7). Each balance = the newest known balance, either one you set (optional, "Set" on the card) or one printed in a bank SMS, plus the credits and minus the debits after it, counting what the balance check counts (confirmed and pending, plus hidden reversals). An account with neither shows "No balance yet" and is left out of the total, which says so. A date you give means the end of that IST day (never later than now); no date = now.
 
 **Acceptance criteria**
 - AC-M051-1 Given a summary fixture, the shown numbers equal its fields (no client sums).
@@ -748,6 +750,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - [x] Backend task B-5 (Q-M7): primitive response fields are `required` in the contract; client regenerated; AC-M000-3 now expects `number`
 - [x] Dashboard view + tests (`src/features/dashboard/DashboardView.tsx`, `test/dashboard/*`): totals, pending, freshness line, review pill, category bars, top 5 merchants, month switcher
 - [x] Home wiring: two `GET /summary` queries (`groupBy=category`, `groupBy=merchant`), pull to refresh; the phone's own sync problem bar stays on top when sync is broken
+- [x] Inflow metric (R-M051-7) and current balance card with "Set balance" sheet (R-M051-8): `features/dashboard/balances.tsx`, `test/dashboard/balances.test.tsx`
 - [ ] Device check: the numbers match the web / Swagger `GET /summary` for this month and last month
 
 ---
@@ -764,6 +767,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - R-M052-3 Filter sheet covers every backend filter; active filters show as removable chips.
 - R-M052-4 Hidden transactions appear only when the status filter asks for them.
 - R-M052-6 **Payment type** (Ayan, 2026-12-04): a long press on a row lets you mark how the payment counts, from its direction: a debit is **Debit (spend)** or **Self transfer**, a credit is **Credit (income)** or **Self transfer**. It sets the transaction's `kind` (`SPEND` / `INCOME` / `TRANSFER`) with `PATCH /transactions/{id} {kind}` and never touches the category: kind is how money moved, category is what it was for. A self transfer (e.g. your Axis → SBI) counts as neither spend nor income; rows show "Self transfer". Saving refreshes the list and every summary.
+- R-M052-7 The change shows on the row at once (Ayan, 2026-12-04): the row updates before the server answers and goes back if it refuses (the sheet then shows the code); a self transfer row carries a "⇄ Self transfer" badge and its amount loses the debit / credit colour (sign and arrow stay); a bar confirms "Marked as …" with **Undo**.
 - R-M052-5 Swipe actions: categorise, add note, hide (each calls the M053 edit). **Built with SPEC-M053** (decision 2026-12-04), because the edits they call are part of it.
 
 **Acceptance criteria**
@@ -776,6 +780,7 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - [x] `TxnRow` (R-M052-2, AC-M052-3), list screen with cursor paging, sort, chips (AC-M052-1), filter sheet with every backend filter (AC-M052-2, R-M052-3/4); tests in `test/transactions/*`
 - [x] Dashboard links open the list with the category / merchant and month (R-M051-5)
 - [x] Payment type on long press (R-M052-6): `paymentType.tsx`, tests in `test/transactions/paymentType.test.tsx`
+- [x] Visible change: optimistic row update, badge, neutral amount, "Marked as …" bar with Undo (R-M052-7)
 - [ ] Swipe actions (with SPEC-M053)
 - [ ] Device check: scroll past 50 rows, a dashboard category link, and a filter + sort against Swagger `GET /transactions`
 
@@ -799,6 +804,13 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - AC-M053-1 Split ₹1,000 into 600 + 300 → Save disabled, "₹100 left"; 600 + 400 → enabled.
 - AC-M053-2 `SPLIT_PART` from the server opens the parent's split instead.
 - AC-M053-3 A failed PATCH restores the previous category in the list.
+
+**Tasks**
+- [x] Detail screen: every message in full, history, linked transaction, parent / parts (R-M053-1) — `TransactionDetailView.tsx`, route `app/transaction/[id].tsx`; rows in the list open it
+- [x] Single-transaction edits: category with "Just this one" / "Always for this merchant" (+ "Also fix past ones"), note, hide / show, payment type (R-M053-2, R-M053-6); only changed fields are sent
+- [x] Optimistic edits with rollback in the detail and every loaded list; a 409 refetches and says so (R-M053-5, AC-M053-3) — `edit.ts`, `test/transactions/edit.test.ts`, `detail.test.tsx`
+- [ ] Split editor (R-M053-3, AC-M053-1, AC-M053-2), merge and unmerge (R-M053-4)
+- [ ] Swipe actions on list rows (R-M052-5): categorise, add note, hide, payment type
 
 ---
 
@@ -981,6 +993,10 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-12-04 | M052 | A self transfer is a single-transaction `kind = TRANSFER` (kept by the backend as your edit, survives rebuilds); it does not need the other side to have been uploaded | Your Axis → SBI payment has no SBI credit on the server | Claude |
 | 2026-12-04 | all | Jest `testTimeout` 30 s for the mobile app (was 5 s): the first render-heavy test in a file pays for module transforms on a cold cache | Cold runs failed a different first test each time; warm runs always passed | Claude |
 | 2026-12-04 | M010 | Dev profile password login needs at least 8 characters (prod stays 16; tests unchecked). Backend `PasswordLoginGuard` | Ayan: a short password for local development | Ayan |
+| 2026-12-04 | M051 | Inflow = confirmed credits except TRANSFER and CC_PAYMENT (a card bill payment is your own money moving too). Computed on the server like every total (H-4) | Ayan: "all money in except self transfers" | Ayan / Claude |
+| 2026-12-04 | M051 | Balance = newest known anchor (yours or printed; yours wins a tie) + later flows, using the balance check's rows (confirmed + pending + hidden reversals). The anchor you set is optional; one per account, replaced by setting again; survives rebuilds; dropped when its account is merged into another | Ayan: "user might enter; if not, populate as per last scan data". Axis SMS never print a balance, so a printed-only balance would be empty | Ayan / Claude |
+| 2026-12-04 | M052 | A payment-type change is optimistic with an undo bar; a failure puts the row back and keeps the sheet open with the code | Ayan: "the long press state change must be indicated in the UI itself" | Ayan |
+| 2026-12-04 | M051 | Money fields a screen shows are checked as they arrive (`src/api/requireFields.ts`, TanStack `select`): a missing or non-whole value is a `BAD_RESPONSE` error naming the field, shown with Retry, never ₹0 or a crash | The app crashed on the phone when the backend had not been restarted after `inflowPaise` was added | Claude |
 | | | | | |
 
 ---
@@ -1010,3 +1026,5 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | B-3 | *(optional)* `PATCH /devices/me` accepts the phone's status (state, last error, permission lost), so the web can show phone health (gap G4) | M057 |
 | B-4 | Set `HISHAAB_FIREBASE_CREDENTIALS` on the server | M040 |
 | B-5 | Mark non-null response record components `required` in `openapi.json` (Q-M7) | M051 — **done 2026-12-02**: `OpenApiConfig.requirePrimitives` marks every primitive component of a response-only record schema `required` (Jackson writes every component; a primitive is never null). Reference fields stay optional (they can be null); request schemas unchanged. Tested in `OpenApiContractIT.B_5_*` |
+| B-6 | `inflowPaise` in `GET /summary`: confirmed credits except `TRANSFER` and `CC_PAYMENT` — **done 2026-12-04** (`SummaryIT.inflowIs…`) | M051 |
+| B-7 | Current balances: `GET /balances`, `PUT` / `DELETE /accounts/{id}/balance`, table `balance_anchor` (V21) — **done 2026-12-04** (`BalancesIT`, `BalancesComputeTest`) | M051 |

@@ -1,5 +1,6 @@
 export * from './account-controller/account-controller';
 export * from './auth-controller/auth-controller';
+export * from './balance-controller/balance-controller';
 export * from './category-controller/category-controller';
 export * from './device-config-controller/device-config-controller';
 export * from './device-controller/device-controller';

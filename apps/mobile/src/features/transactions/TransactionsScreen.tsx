@@ -1,9 +1,10 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { CategoryNode, ListTransactionsParams, MerchantView, TransactionItem, TransactionPage } from '@hishaab/api';
+import type { InfiniteData } from '@tanstack/react-query';
 import { formatIstDate, type TxnFilter } from '@hishaab/core';
 import { radius, space } from '@hishaab/tokens';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import { AppText } from '../../ui/AppText';
 import { PillButton } from '../../ui/PillButton';
@@ -13,7 +14,7 @@ import { TxnRow } from '../../ui/TxnRow';
 import { type ChipNames, chipsFor, groupByDay, pageParams, removeChip, SORTS, uniqueRows } from './filters';
 import { FilterSheetView, type FilterOptions } from './FilterSheetView';
 import { txnKeys } from './keys';
-import { PaymentTypeSheet } from './paymentType';
+import { PaymentTypeSheet, paymentTypeOptions } from './paymentType';
 
 function namesOf(categories: CategoryNode[], out: Record<string, string> = {}): Record<string, string> {
   for (const c of categories) {
@@ -53,7 +54,55 @@ export function TransactionsScreen({
   const [sheet, setSheet] = useState<'none' | 'sort' | 'filters'>('none');
   const [merchantNames, setMerchantNames] = useState<Record<string, string>>(initialNames.merchant ?? {});
   const [typeFor, setTypeFor] = useState<TransactionItem | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const queryClient = useQueryClient();
+
+  // The confirmation bar goes away by itself after a few seconds.
+  useEffect(() => {
+    if (toast === null) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  /** Shows a kind on the row at once (optimistic); the caller puts it back on failure. */
+  const showKind = useCallback(
+    (id: string, kind: string | undefined) =>
+      queryClient.setQueryData<InfiniteData<TransactionPage>>(txnKeys.list(filter), (old) =>
+        old === undefined
+          ? old
+          : { ...old, pages: old.pages.map((p) => ({ ...p, items: p.items?.map((it) => (it.id === id ? { ...it, kind } : it)) })) },
+      ),
+    [queryClient, filter],
+  );
+
+  /** Payment type change (R-M052-6): visible on the row before the server answers, put back if it refuses. */
+  const changeKind = useCallback(
+    async (item: TransactionItem, kind: string): Promise<void> => {
+      if (setKind === undefined || item.id == null) return;
+      const id = item.id;
+      const before = item.kind ?? undefined;
+      showKind(id, kind);
+      try {
+        await setKind(id, kind);
+      } catch (e) {
+        showKind(id, before);
+        throw e;
+      }
+      const label = paymentTypeOptions(item.direction === 'CR' ? 'CR' : 'DR').find((o) => o.kind === kind)?.label ?? kind;
+      setToast({
+        text: `Marked as ${label}`,
+        undo:
+          before === undefined
+            ? undefined
+            : () => {
+                setToast(null);
+                void changeKind({ ...item, kind }, before).catch(() => setToast({ text: 'Undo failed. Change it again from the row.' }));
+              },
+      });
+      void queryClient.invalidateQueries({ queryKey: txnKeys.all });
+    },
+    [setKind, showKind, queryClient],
+  );
 
   // A new filter or sort is a new query key: paging restarts without a cursor (R-M052-1, AC-M052-1).
   const query = useInfiniteQuery({
@@ -171,16 +220,24 @@ export function TransactionsScreen({
           {typeFor !== null && setKind !== undefined && (
             <PaymentTypeSheet
               item={typeFor}
-              setKind={setKind}
+              setKind={(_id, kind) => changeKind(typeFor, kind)}
               onCancel={() => setTypeFor(null)}
-              onDone={() => {
-                setTypeFor(null);
-                void queryClient.invalidateQueries({ queryKey: txnKeys.all });
-              }}
+              onDone={() => setTypeFor(null)}
             />
           )}
         </View>
       </Modal>
+
+      {toast !== null && (
+        <View accessibilityLiveRegion="polite" style={[styles.toast, { backgroundColor: t.inverse }]}>
+          <AppText style={{ color: t.onInverse, flex: 1 }}>{toast.text}</AppText>
+          {toast.undo !== undefined && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Undo" onPress={toast.undo} hitSlop={8}>
+              <AppText style={{ color: t.onInverse, fontWeight: '700' }}>Undo</AppText>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       <Modal visible={sheet === 'filters'} animationType="slide" onRequestClose={() => setSheet('none')}>
         <FilterSheetView
@@ -208,5 +265,17 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.pill, paddingVertical: space.xs, paddingHorizontal: space.m },
   day: { paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.xs },
   rowPad: { paddingHorizontal: space.l },
+  toast: {
+    position: 'absolute',
+    left: space.l,
+    right: space.l,
+    bottom: space.l,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m,
+    borderRadius: radius.pill,
+    paddingVertical: space.m,
+    paddingHorizontal: space.l,
+  },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
 });

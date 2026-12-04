@@ -85,6 +85,8 @@ class JdbcSummaryQuery implements SummaryQuery {
                   (SELECT COALESCE(-sum(delta) FILTER (WHERE delta < 0), 0) FROM spend) AS refunds,
                   (SELECT COALESCE(sum(amount_paise), 0) FROM f
                     WHERE direction = 'CR' AND kind = 'INCOME' AND status = 'CONFIRMED') AS received,
+                  (SELECT COALESCE(sum(amount_paise), 0) FROM f
+                    WHERE direction = 'CR' AND status = 'CONFIRMED' AND kind NOT IN ('TRANSFER', 'CC_PAYMENT')) AS inflow,
                   (SELECT COALESCE(sum(amount_paise), 0) FROM f WHERE status = 'PENDING') AS pending,
                   (SELECT count(*) FROM f WHERE status = 'PENDING') AS pending_count,
                   (SELECT COALESCE(sum(amount_paise), 0) FROM f
@@ -99,7 +101,7 @@ class JdbcSummaryQuery implements SummaryQuery {
         OffsetDateTime lastScan = jdbc.queryForObject(
                 "SELECT max(finished_at) FROM scan_run WHERE status IN ('SUCCESS', 'PARTIAL')", OffsetDateTime.class);
         MailScan.State state = mail.state(); // R-041-7
-        return new Summary(f.from(), f.to(), number(totals.get("spent")), number(totals.get("received")),
+        return new Summary(f.from(), f.to(), number(totals.get("spent")), number(totals.get("received")), number(totals.get("inflow")),
                 number(totals.get("refunds")), invested, number(totals.get("pending")),
                 number(totals.get("pending_count")), groups, lastSync == null ? null : lastSync.toInstant(),
                 lastScan == null ? null : lastScan.toInstant(), review.openCount(),

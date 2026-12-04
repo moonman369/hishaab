@@ -1,8 +1,11 @@
-import { useGetSummary } from '@hishaab/api';
+import { type BalancesAccountBalance, clearAccountBalance, getGetBalancesQueryKey, setAccountBalance, useGetBalances, useGetSummary } from '@hishaab/api';
 import { space } from '@hishaab/tokens';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Modal, RefreshControl, ScrollView, View } from 'react-native';
+import { checkBalances, checkSummary } from '../../src/api/requireFields';
+import { BalanceCard, SetBalanceSheet } from '../../src/features/dashboard/balances';
 import { DashboardView, monthLabel, monthParams } from '../../src/features/dashboard/DashboardView';
 import { ENABLE_MESSAGE, enableAppLock, LockPromptCard } from '../../src/features/lock/enable';
 import { lockApi } from '../../src/features/lock/instance';
@@ -22,8 +25,13 @@ export default function Home() {
   const [offset, setOffset] = useState(0);
 
   const range = monthParams(offset, nowMs);
-  const byCategory = useGetSummary({ ...range, groupBy: 'category' });
-  const byMerchant = useGetSummary({ ...range, groupBy: 'merchant' });
+  // Money fields are checked as they arrive: a missing one is an error state with Retry, never a crash or ₹0.
+  const byCategory = useGetSummary({ ...range, groupBy: 'category' }, { query: { select: checkSummary } });
+  const byMerchant = useGetSummary({ ...range, groupBy: 'merchant' }, { query: { select: checkSummary } });
+  const balances = useGetBalances({ query: { select: checkBalances } });
+  const queryClient = useQueryClient();
+  const [balanceFor, setBalanceFor] = useState<BalancesAccountBalance | null>(null);
+  const refreshBalances = () => queryClient.invalidateQueries({ queryKey: getGetBalancesQueryKey() });
   const phone = syncStatusLine(status, perms, nowMs);
 
   const turnOn = async () => {
@@ -42,7 +50,7 @@ export default function Home() {
       refreshControl={
         <RefreshControl
           refreshing={byCategory.isRefetching}
-          onRefresh={() => void Promise.all([byCategory.refetch(), byMerchant.refetch()])}
+          onRefresh={() => void Promise.all([byCategory.refetch(), byMerchant.refetch(), balances.refetch()])}
           tintColor={t.text.soft}
         />
       }
@@ -55,6 +63,9 @@ export default function Home() {
           )}
         </View>
       )}
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
+        <QueryState query={balances}>{(b) => <BalanceCard balances={b} onSet={setBalanceFor} />}</QueryState>
+      </View>
       <QueryState query={byCategory}>
         {(summary) => (
           <DashboardView
@@ -71,6 +82,25 @@ export default function Home() {
           />
         )}
       </QueryState>
+      <Modal visible={balanceFor !== null} transparent animationType="slide" onRequestClose={() => setBalanceFor(null)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          {balanceFor !== null && (
+            <SetBalanceSheet
+              account={balanceFor}
+              nowMs={Date.now()}
+              onClose={() => setBalanceFor(null)}
+              onSave={async (id, amountPaise, asOf) => {
+                await setAccountBalance(id, asOf === undefined ? { amountPaise } : { amountPaise, asOf });
+                await refreshBalances();
+              }}
+              onClear={async (id) => {
+                await clearAccountBalance(id);
+                await refreshBalances();
+              }}
+            />
+          )}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

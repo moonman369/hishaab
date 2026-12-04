@@ -1,6 +1,6 @@
 import { getGetSummaryQueryKey, listTransactions, searchMerchants, updateTransaction, useListAccounts, useListCategories } from '@hishaab/api';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { filterFromRoute } from '../../src/features/transactions/filters';
 import { TransactionsScreen } from '../../src/features/transactions/TransactionsScreen';
@@ -14,6 +14,7 @@ export default function Transactions() {
   const categories = useListCategories();
   const accounts = useListAccounts();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const initialFilter = useMemo(() => filterFromRoute(params), [params]);
   const initialNames = useMemo(() => {
@@ -32,6 +33,7 @@ export default function Transactions() {
       initialFilter={initialFilter}
       initialNames={initialNames}
       fetchPage={(p) => listTransactions(p)}
+      onOpen={(id) => router.push({ pathname: '/transaction/[id]', params: { id } })}
       options={options}
       searchMerchants={(q) => searchMerchants({ q, limit: 20 })}
       setKind={async (id, kind) => {

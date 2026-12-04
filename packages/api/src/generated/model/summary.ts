@@ -20,6 +20,7 @@ import type { SummarySourceMode } from './summarySourceMode';
 export interface Summary {
   from?: string;
   groups?: SummaryGroup[];
+  inflowPaise: number;
   investedPaise: number;
   lastScanAt?: string;
   lastSyncAt?: string;

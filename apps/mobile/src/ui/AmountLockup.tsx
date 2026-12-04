@@ -6,12 +6,23 @@ import { useTheme } from './theme';
 
 /**
  * A money amount with its direction (R-M050-1): sign **and** arrow, plus colour, never colour alone.
- * `paise` is the unsigned amount as the backend gives it; `direction` says which way it went.
+ * `paise` is the unsigned amount as the backend gives it; `direction` says which way it went. `neutral`: money that
+ * counts as neither spend nor income (a self transfer) keeps its sign and arrow but not the debit / credit colour.
  */
-export function AmountLockup({ paise, direction, size = 'body' }: { paise: Paise; direction: 'DR' | 'CR'; size?: 'body' | 'large' }) {
+export function AmountLockup({
+  paise,
+  direction,
+  size = 'body',
+  neutral = false,
+}: {
+  paise: Paise;
+  direction: 'DR' | 'CR';
+  size?: 'body' | 'large';
+  neutral?: boolean;
+}) {
   const t = useTheme();
   const debit = direction === 'DR';
-  const color = debit ? t.money.debit : t.money.credit;
+  const color = neutral ? t.text.soft : debit ? t.money.debit : t.money.credit;
   const unsigned = formatInr(paise, { sign: 'never' });
   const fontSize = size === 'large' ? sizes.amount : sizes.title;
   return (
@@ -22,7 +33,7 @@ export function AmountLockup({ paise, direction, size = 'body' }: { paise: Paise
         size={fontSize * 0.8}
         color={color}
       />
-      <Text style={[styles.amount, { color, fontSize }]}>{`${debit ? '-' : '+'}${unsigned}`}</Text>
+      <Text testID="amount-text" style={[styles.amount, { color, fontSize }]}>{`${debit ? '-' : '+'}${unsigned}`}</Text>
     </View>
   );
 }

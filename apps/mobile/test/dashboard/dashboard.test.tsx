@@ -13,6 +13,7 @@ function summary(over: Partial<Summary> = {}): Summary {
     to: '2026-12-31',
     spentPaise: 1_234_567,
     receivedPaise: 5_000_000,
+    inflowPaise: 5_123_456,
     refundsPaise: 45_000,
     investedPaise: 300_000,
     pendingPaise: 0,
@@ -60,6 +61,7 @@ describe('dashboard (SPEC-M051)', () => {
     await show(summary());
     expect(screen.getByLabelText('Spent: ₹12,345.67')).toBeTruthy();
     expect(screen.getByLabelText('Received: ₹50,000.00')).toBeTruthy();
+    expect(screen.getByLabelText('Inflow: ₹51,234.56')).toBeTruthy(); // every credit except self transfers (2026-12-04)
     expect(screen.getByLabelText('Refunds: ₹450.00')).toBeTruthy();
     expect(screen.getByLabelText('Invested: ₹3,000.00')).toBeTruthy();
     // groups show their own amounts; nothing adds them up

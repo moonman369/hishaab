@@ -76,6 +76,7 @@ export function DashboardView(p: DashboardViewProps) {
           <AppText style={{ color: t.status.review }}>{`${inr(s.pendingPaise)} pending review (${s.pendingCount})`}</AppText>
         )}
         <View style={styles.metrics}>
+          <Metric label="Inflow" value={inr(s.inflowPaise)} />
           <Metric label="Received" value={inr(s.receivedPaise)} />
           <Metric label="Refunds" value={inr(s.refundsPaise)} />
           <Metric label="Invested" value={inr(s.investedPaise)} />

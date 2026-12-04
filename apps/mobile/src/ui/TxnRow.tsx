@@ -9,6 +9,9 @@ import { AmountLockup } from './AmountLockup';
 import { AppText } from './AppText';
 import { useTheme } from './theme';
 
+/** Kinds that count as neither spend nor income: shown without the debit / credit colour. */
+const NOT_COUNTED = new Set(['TRANSFER', 'CC_PAYMENT', 'REVERSAL']);
+
 /** Who it was with: the merchant, else the kind of payment ("UPI payment"). */
 export function rowTitle(it: TransactionItem): string {
   if (it.merchant?.name != null) return it.merchant.name;
@@ -23,7 +26,8 @@ export function TxnRow({ item, onPress, onLongPress }: { item: TransactionItem; 
   const t = useTheme();
   const tag = item.categorySource == null || item.categorySource === 'NONE' ? null : (CATEGORY_SOURCE_TAG[item.categorySource] ?? item.categorySource);
   const category = item.category?.name == null ? 'Uncategorised' : tag === null ? item.category.name : `${item.category.name} · ${tag}`;
-  const details = [kindTag(item), item.account?.nickname, category, item.txnTime == null ? null : formatIstTime(item.txnTime)].filter((x) => x != null).join(' · ');
+  const typeTag = kindTag(item);
+  const details = [item.account?.nickname, category, item.txnTime == null ? null : formatIstTime(item.txnTime)].filter((x) => x != null).join(' · ');
   const hidden = item.status === 'HIDDEN';
 
   return (
@@ -46,6 +50,12 @@ export function TxnRow({ item, onPress, onLongPress }: { item: TransactionItem; 
           <AppText numberOfLines={1} style={styles.title}>
             {rowTitle(item)}
           </AppText>
+          {typeTag !== null && (
+            <View accessible accessibilityLabel={`Type: ${typeTag}`} style={[styles.badge, { backgroundColor: t.bg.control }]}>
+              <MaterialIcons name={item.kind === 'TRANSFER' ? 'swap-horiz' : 'label-outline'} size={14} color={t.accent.gold} />
+              <AppText variant="caption">{typeTag}</AppText>
+            </View>
+          )}
         </View>
         <AppText variant="caption" tone="muted" numberOfLines={1}>
           {hidden ? `Hidden · ${details}` : details}
@@ -54,7 +64,7 @@ export function TxnRow({ item, onPress, onLongPress }: { item: TransactionItem; 
       {item.direction == null ? (
         <AppText>{formatInr(paise(item.amountPaise))}</AppText>
       ) : (
-        <AmountLockup paise={paise(item.amountPaise)} direction={item.direction} />
+        <AmountLockup paise={paise(item.amountPaise)} direction={item.direction} neutral={NOT_COUNTED.has(item.kind ?? '')} />
       )}
     </Pressable>
   );
@@ -66,4 +76,5 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   title: { flexShrink: 1 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 },
 });

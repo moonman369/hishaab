@@ -1,8 +1,27 @@
-import { describe, expect, it, jest } from '@jest/globals';
-import type { TransactionItem } from '@hishaab/api';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import type { TransactionItem, TransactionPage } from '@hishaab/api';
+import { themes } from '@hishaab/tokens';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { TransactionsScreen } from '../../src/features/transactions/TransactionsScreen';
 import { kindTag, PaymentTypeSheet, paymentTypeOptions } from '../../src/features/transactions/paymentType';
 import { TxnRow } from '../../src/ui/TxnRow';
+
+const SLOW = { timeout: 5000 };
+const clients: QueryClient[] = [];
+afterEach(() => {
+  clients.splice(0).forEach((c) => c.clear());
+});
+
+async function showList(setKind: (id: string, kind: string) => Promise<void>) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  await render(
+    <QueryClientProvider client={client}>
+      <TransactionsScreen initialFilter={{}} fetchPage={async (): Promise<TransactionPage> => ({ items: [item()] })} options={{ categories: [], accounts: [] }} setKind={setKind} />
+    </QueryClientProvider>,
+  );
+}
 
 function item(over: Partial<TransactionItem> = {}): TransactionItem {
   return {
@@ -79,5 +98,44 @@ describe('payment type: debit / credit / self transfer (Ayan, 2026-12-04)', () =
     await render(<TxnRow item={item()} onLongPress={onLongPress} />);
     await fireEvent(screen.getByTestId('txn-row-t1'), 'onLongPress');
     expect(onLongPress).toHaveBeenCalled();
+  });
+});
+
+describe('the change shows on the row at once (Ayan, 2026-12-04)', () => {
+  it('a self transfer row has a visible badge and a neutral amount colour', async () => {
+    await render(<TxnRow item={item({ kind: 'TRANSFER' })} />);
+    expect(screen.getByLabelText('Type: Self transfer')).toBeTruthy();
+    expect(screen.getByTestId('amount-text').props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: themes.dark.text.soft })]),
+    );
+  });
+
+  it('saving updates the row before the server answers, then confirms with Undo', async () => {
+    let finish: () => void = () => undefined;
+    const setKind = jest.fn((_id: string, _kind: string) => new Promise<void>((resolve) => (finish = resolve)));
+    await showList(setKind);
+    await fireEvent(await screen.findByTestId('txn-row-t1', {}, SLOW), 'onLongPress');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Self transfer' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByLabelText('Type: Self transfer')).toBeTruthy(); // optimistic, server still busy
+    await act(async () => finish());
+    expect(await screen.findByText('Marked as Self transfer')).toBeTruthy();
+
+    setKind.mockImplementation(async () => undefined);
+    await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(setKind).toHaveBeenLastCalledWith('t1', 'SPEND');
+    await waitFor(() => expect(screen.queryByLabelText('Type: Self transfer')).toBeNull());
+  });
+
+  it('a refused change puts the row back and keeps the sheet open with the code', async () => {
+    const setKind = jest.fn(async (_id: string, _kind: string) => {
+      throw Object.assign(new Error('x'), { code: 'INTERNAL_ERROR' });
+    });
+    await showList(setKind);
+    await fireEvent(await screen.findByTestId('txn-row-t1', {}, SLOW), 'onLongPress');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Self transfer' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/INTERNAL_ERROR/)).toBeTruthy();
+    expect(screen.queryByLabelText('Type: Self transfer')).toBeNull();
   });
 });

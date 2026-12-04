@@ -95,6 +95,28 @@ class SummaryIT extends IntegrationTest {
                 .containsEntry("Shop " + tag, 40_000L).containsEntry("Unknown merchant", 56_000L);
     }
 
+    /**
+     * Ayan, 2026-12-04: inflow = every confirmed credit except your own money moving (self transfers and card bill
+     * payments). Pending and hidden credits are left out, like every other total.
+     */
+    @Test
+    void inflowIsEveryConfirmedCreditExceptOwnMoneyMoving() {
+        txn(500_000, "CR", "INCOME", "CONFIRMED", "2026-11-01T06:00:00Z", null, null, null);
+        UUID purchase = txn(9_000, "DR", "SPEND", "CONFIRMED", "2026-11-02T06:00:00Z", null, null, null);
+        txn(5_000, "CR", "REFUND", "CONFIRMED", "2026-11-03T06:00:00Z", null, null, purchase);
+        txn(3_000, "CR", "INVESTMENT", "CONFIRMED", "2026-11-04T06:00:00Z", null, null, null);   // a redemption
+        txn(50_000, "CR", "TRANSFER", "CONFIRMED", "2026-11-05T06:00:00Z", null, null, null);    // from your other bank
+        txn(20_000, "CR", "CC_PAYMENT", "CONFIRMED", "2026-11-06T06:00:00Z", null, null, null);  // card bill paid
+        txn(7_000, "CR", "INCOME", "PENDING", "2026-11-07T06:00:00Z", null, null, null);
+        txn(1_000, "CR", "REVERSAL", "HIDDEN", "2026-11-08T06:00:00Z", null, null, null);
+        txn(4_000, "CR", "INCOME", "CONFIRMED", "2026-10-31T18:00:00Z", null, null, null);       // 23:30 IST, October
+
+        JsonNode s = summary(NOV + "&accountId=" + account);
+
+        assertThat(s.path("inflowPaise").asLong()).isEqualTo(500_000 + 5_000 + 3_000);
+        assertThat(s.path("receivedPaise").asLong()).isEqualTo(500_000);
+    }
+
     @Test
     void AC_046_11_and_AC_045_11_sipsCountAsInvestedNeverAsSpend() {
         txn(500_000, "DR", "SPEND", "CONFIRMED", "2026-11-02T06:00:00Z", null, null, null);

@@ -31,8 +31,9 @@ public interface SummaryQuery {
      * @param from     inclusive IST date actually used (the current month when none was given)
      * @param groups   only when {@code groupBy} was given; they always add up to {@code spentPaise} (AC-041-2)
      * @param lastScanAt when the last scan finished (SPEC-036), or null
+     * @param inflowPaise every confirmed credit except your own money moving (TRANSFER, CC_PAYMENT); Ayan, 2026-12-04
      */
-    record Summary(LocalDate from, LocalDate to, long spentPaise, long receivedPaise, long refundsPaise,
+    record Summary(LocalDate from, LocalDate to, long spentPaise, long receivedPaise, long inflowPaise, long refundsPaise,
                    long investedPaise, long pendingPaise, long pendingCount, List<Group> groups, Instant lastSyncAt,
                    Instant lastScanAt, long openReviewCount, SourceMode sourceMode, Mail mail) {
     }
