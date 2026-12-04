@@ -1,16 +1,37 @@
-import { space } from '@hishaab/tokens';
-import { View } from 'react-native';
-import { AppText } from '../../src/ui/AppText';
-import { Card } from '../../src/ui/Card';
+import { listTransactions, searchMerchants, useListAccounts, useListCategories } from '@hishaab/api';
+import { useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
+import { filterFromRoute } from '../../src/features/transactions/filters';
+import { TransactionsScreen } from '../../src/features/transactions/TransactionsScreen';
 
-/** Placeholder until SPEC-M052 (transactions list + filters). */
+/**
+ * Transactions tab (SPEC-M052). The dashboard opens it with `categoryId` or `merchantId` plus the month
+ * (R-M051-5); `label` is that category's or merchant's name, only for the chip.
+ */
 export default function Transactions() {
+  const params = useLocalSearchParams<Record<string, string>>();
+  const categories = useListCategories();
+  const accounts = useListAccounts();
+
+  const initialFilter = useMemo(() => filterFromRoute(params), [params]);
+  const initialNames = useMemo(() => {
+    const label = typeof params.label === 'string' ? params.label : undefined;
+    if (label === undefined) return {};
+    if (params.categoryId) return { category: { [params.categoryId]: label } };
+    if (params.merchantId) return { merchant: { [params.merchantId]: label } };
+    return {};
+  }, [params]);
+  const options = useMemo(() => ({ categories: categories.data ?? [], accounts: accounts.data ?? [] }), [categories.data, accounts.data]);
+
   return (
-    <View style={{ padding: space.l }}>
-      <Card>
-        <AppText variant="title">Transactions</AppText>
-        <AppText tone="soft">The list with filters arrives in the next update.</AppText>
-      </Card>
-    </View>
+    <TransactionsScreen
+      // A new link from the dashboard starts a fresh list with its filter.
+      key={JSON.stringify(initialFilter)}
+      initialFilter={initialFilter}
+      initialNames={initialNames}
+      fetchPage={(p) => listTransactions(p)}
+      options={options}
+      searchMerchants={(q) => searchMerchants({ q, limit: 20 })}
+    />
   );
 }

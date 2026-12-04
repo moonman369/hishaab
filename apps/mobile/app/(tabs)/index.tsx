@@ -33,8 +33,9 @@ export default function Home() {
   };
 
   // R-M051-5: Transactions reads these filters (SPEC-M052).
-  const openTransactions = (filter: { categoryId?: string; merchantId?: string }) =>
-    router.push({ pathname: '/transactions', params: { ...filter, ...range } });
+  const openTransactions = (filter: { categoryId?: string; merchantId?: string }, label: string | undefined) =>
+    router.push({ pathname: '/transactions', params: { ...filter, ...range, ...(label == null ? {} : { label }) } });
+  const labelOf = (groups: { key?: string; label?: string }[] | undefined, key: string) => groups?.find((g) => g.key === key)?.label;
 
   return (
     <ScrollView
@@ -64,8 +65,8 @@ export default function Home() {
             canGoForward={offset < 0}
             onPrevMonth={() => setOffset((o) => o - 1)}
             onNextMonth={() => setOffset((o) => Math.min(0, o + 1))}
-            onOpenCategory={(categoryId) => openTransactions({ categoryId })}
-            onOpenMerchant={(merchantId) => openTransactions({ merchantId })}
+            onOpenCategory={(categoryId) => openTransactions({ categoryId }, labelOf(summary.groups, categoryId))}
+            onOpenMerchant={(merchantId) => openTransactions({ merchantId }, labelOf(byMerchant.data?.groups, merchantId))}
             onOpenReview={() => router.push('/review')}
           />
         )}

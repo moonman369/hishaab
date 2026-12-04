@@ -1,10 +1,18 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { HishaabSyncApi, SyncStatus } from '../../modules/hishaab-sync';
 import { SyncHomeScreen } from '../../src/features/sync/SyncHomeScreen';
-import { allowed, status } from './fixtures';
+import { allowed, NOW, status } from './fixtures';
 
 jest.mock('../../modules/hishaab-sync', () => ({ HishaabSync: {} }));
+
+// The fixtures are times around NOW; the screen reads the clock, so pin it (otherwise sync looks late as days pass).
+beforeEach(() => {
+  jest.spyOn(Date, 'now').mockReturnValue(NOW);
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 /** A bridge mock (SPEC-M023 task "mock for tests"). Every function is a jest.fn. */
 function mockBridge(over: Partial<HishaabSyncApi> = {}) {

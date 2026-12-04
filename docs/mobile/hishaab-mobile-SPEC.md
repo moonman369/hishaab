@@ -191,7 +191,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED (reason)`
 | 4 Push | SPEC-M040 | Push notifications | M030 | TODO |
 | 5 Screens | SPEC-M050 | App shell, tabs, theme, app lock | M010 | IN PROGRESS (tokens, theme, components, tabs, Settings, app lock done and tested; device check AC-M050-3 pending) |
 | | SPEC-M051 | Dashboard | M050 | IN PROGRESS (dashboard view + Home wiring done and tested; device check pending) |
-| | SPEC-M052 | Transactions list + filters | M050 | TODO |
+| | SPEC-M052 | Transactions list + filters | M050 | IN PROGRESS (list, paging, sort, chips, filter sheet done and tested; swipe actions move to M053; device check pending) |
 | | SPEC-M053 | Transaction detail + edits (split, merge, unmerge) | M052 | TODO |
 | | SPEC-M054 | Review queue | M053 | TODO |
 | | SPEC-M055 | Categories, rules, accounts, merchants | M053 | TODO |
@@ -763,12 +763,19 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 - R-M052-2 List grouped by IST day; each row shows merchant (or counterparty), amount lockup, account, category with its source tag (*You / Rule / AI / none*), and a "needs review" mark when `status = PENDING` or `openReviewCount > 0`.
 - R-M052-3 Filter sheet covers every backend filter; active filters show as removable chips.
 - R-M052-4 Hidden transactions appear only when the status filter asks for them.
-- R-M052-5 Swipe actions: categorise, add note, hide (each calls the M053 edit).
+- R-M052-5 Swipe actions: categorise, add note, hide (each calls the M053 edit). **Built with SPEC-M053** (decision 2026-12-04), because the edits they call are part of it.
 
 **Acceptance criteria**
 - AC-M052-1 Scrolling to the end requests the next page with the returned cursor; changing the sort restarts without a cursor.
 - AC-M052-2 Applying "Food" + "UPI" sends `categoryId=<food>&channel=UPI`.
 - AC-M052-3 A `PENDING` row shows the needs-review mark.
+
+**Tasks**
+- [x] Filter helpers: route params → filter, chips, IST day sections, needs-review, page params (`src/features/transactions/filters.ts`)
+- [x] `TxnRow` (R-M052-2, AC-M052-3), list screen with cursor paging, sort, chips (AC-M052-1), filter sheet with every backend filter (AC-M052-2, R-M052-3/4); tests in `test/transactions/*`
+- [x] Dashboard links open the list with the category / merchant and month (R-M051-5)
+- [ ] Swipe actions (with SPEC-M053)
+- [ ] Device check: scroll past 50 rows, a dashboard category link, and a filter + sort against Swagger `GET /transactions`
 
 ---
 
@@ -962,6 +969,11 @@ Text is matched on a **copy** that is lowercased with whitespace collapsed (like
 | 2026-12-02 | M051 | No chart library (HLD O-05): category and merchant bars are plain Views; a bar's width is its share of the largest group, and only the server's amounts are printed | No new dependency; nothing a chart could misread. Revisit if a trend chart is wanted | Claude |
 | 2026-12-02 | M051 | Tapping a category or merchant opens Transactions with `categoryId` / `merchantId` and the month's `from` / `to` as route params; SPEC-M052 reads them | R-M051-5 | Claude |
 | 2026-12-02 | M051 | An optional field in the generated types (`x?: T`) arrives as JSON `null` at runtime, because the backend writes every field. App code tests absence with `== null` / `??`, never `=== undefined`; tests use `null` fixtures for such fields | Found by checking the dashboard against the live backend: a `null` scan time and a `null` category key | Claude |
+| 2026-12-04 | M052 | Swipe actions (R-M052-5) are built with SPEC-M053, which adds the edits they call; rows open nothing until the detail screen exists | No half-working gestures; one spec owns the edits | Claude |
+| 2026-12-04 | M052 | Paging uses TanStack `useInfiniteQuery` around the generated `listTransactions` (Orval generates no infinite hook here); the query key is the whole filter, so any filter or sort change restarts without a cursor. A row repeated by a later page is shown once | R-M052-1, AC-M052-1 | Claude |
+| 2026-12-04 | M052 | The filter sheet is a full-screen modal with every backend filter; amounts are typed in rupees and sent as paise (`parseInrInput`, integer only); merchants are searched on the server (2 letters or more); no status ticked = the backend default (hidden left out) | R-M052-3, R-M052-4, H-1 | Claude |
+| 2026-12-04 | M052 | Dashboard links pass `categoryId` / `merchantId`, `from`, `to` and the group's `label` (for the chip only) as route params | R-M051-5: a chip should read "Food", not an id | Claude |
+| 2026-12-04 | M052 | Tests that render screens reading the clock pin `Date.now` to the fixtures' time | A Sync home test broke on 2026-12-04 because its fixed fixtures became "late" by the wall clock | Claude |
 | | | | | |
 
 ---
